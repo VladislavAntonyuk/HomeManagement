@@ -9,3 +9,11 @@ const uint16_t mqttPort = 1883;
 // Leave empty when the broker does not require a login.
 const char* mqttUsername = "";
 const char* mqttPassword = "";
+
+// Well geometry, measured from the ultrasonic sensor.
+// Distance from the sensor down to the bottom of the well, in cm.
+const float sensorToBottomCm = 500.0;
+// Inner diameter of the round well, in cm, to compute the liters of water.
+const float wellDiameterCm = 100.0;
+// Water level above the bottom, in cm, that counts as empty, e.g. the pump intake. levelPercent is 0 there. Use 0 for the bottom.
+const float minLevelCm = 0.0;

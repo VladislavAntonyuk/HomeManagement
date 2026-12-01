@@ -58,3 +58,76 @@ The H4 scheduler owns `setup()` and `loop()`, so the sketches use `h4setup()` an
 
 Copy `Config.h.example` to `Config.h` in the sketch folder and fill in the Wi-Fi and broker settings.
 The ESP8266 cannot resolve `.local` names, so `mqttHost` is the IP address of the hub.
+
+## Sketches
+
+### WellWaterLevel
+
+Measures the water level of a well with a waterproof ultrasonic sensor (JSN-SR04T or AJ-SR04M) on D2 (trigger) and D1 (echo), mounted at the top of the well and pointing down.
+
+| Action | Type | Command |
+|---|---|---|
+| STATUS | Get | `status` |
+
+Each reading is the median of 7 pings, and it needs at least 4 plausible echoes.
+Set the well geometry in `Config.h`:
+
+| Setting | Meaning |
+|---|---|
+| `sensorToBottomCm` | Distance from the sensor down to the bottom of the well, in cm. |
+| `wellDiameterCm` | Inner diameter of the round well, in cm, used for the liters. |
+| `minLevelCm` | Water level above the bottom that counts as empty, e.g. the pump intake. `0` uses the bottom. |
+
+```json
+{ "distanceToWaterCm": 312.4, "levelCm": 187.6, "levelPercent": 39, "liters": 1473, "belowMinLevel": false }
+```
+
+`levelCm` is the water column above the bottom, and `liters` is its volume.
+`levelPercent` is 0 at `minLevelCm` and 100 when the water reaches the closest distance the sensor can measure (20 cm).
+When the echo is not stable, the status has an `error` instead of the readings, so a workflow can use the JSON path `$.error`:
+
+```json
+{ "error": "NoStableEcho", "detail": "Failed to get a stable ultrasonic echo from the water surface. Check for condensation or wall interference.", "validSamples": 2 }
+```
+
+### SoilMoistureSensor
+
+Reads a capacitive soil moisture sensor on A0.
+
+| Action | Type | Command |
+|---|---|---|
+| STATUS | Get | `status` |
+
+```json
+{ "moisture": 42, "state": "OPTIMAL", "adc": 574, "voltage": 1.85 }
+```
+
+`moisture` is a percentage from 0 to 100, so a workflow can use `$.moisture < 20`.
+`state` is `DRY` below `dryBelowPercent`, `WET` above `wetAbovePercent`, and `OPTIMAL` in between.
+Calibrate the sensor in `Config.h`: `adcDry` is the raw reading in dry air and `adcWet` the raw reading in water.
+
+### WaterPump
+
+Switches a water pump with a relay on `pumpPin`.
+
+| Action | Type | Command |
+|---|---|---|
+| ON | Post | `pump/on` |
+| OFF | Post | `pump/off` |
+| STATUS | Get | `status` |
+
+```json
+{ "running": false, "runSeconds": 600, "maxRunSeconds": 600, "stopReason": "timeout" }
+```
+
+The pump protects itself, so it cannot run dry for long when the hub or the network fails:
+
+- It stops by itself after `maxRunSeconds`, with the stop reason `timeout`.
+  Another ON while it runs does not restart the timer.
+- It stops when the device loses Wi-Fi or the MQTT connection, with the stop reason `disconnect`.
+- It is off after a restart, with the stop reason `boot`, and RESTART or SHUTDOWN stop it with `shutdown`.
+
+OFF stops it with the stop reason `manual`.
+`runSeconds` is the time of the current run while the pump runs, and of the last run while it is stopped.
+`stopReason` is `null` while the pump runs.
+Set `relayActiveLow` to `false` for a relay module that switches on when the pin is HIGH.

@@ -9,3 +9,10 @@ const uint16_t mqttPort = 1883;
 // Leave empty when the broker does not require a login.
 const char* mqttUsername = "";
 const char* mqttPassword = "";
+
+// Calibration: raw ADC readings of the sensor in dry air (0% moisture) and in water (100% moisture).
+const int adcDry = 785;
+const int adcWet = 284;
+// The state is DRY below dryBelowPercent, WET above wetAbovePercent, and OPTIMAL in between.
+const int dryBelowPercent = 20;
+const int wetAbovePercent = 75;

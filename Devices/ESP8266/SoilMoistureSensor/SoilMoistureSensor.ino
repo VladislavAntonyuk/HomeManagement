@@ -6,10 +6,6 @@
 #include <DeviceApi.h>
 
 #define SENSOR_PIN A0
-const int VAL_DRY = 785;  // 0% Moisture (In Air)
-const int VAL_WET = 284;  // 100% Moisture (In Water)
-
-const int WATER_TRIGGER_PCT = 20;  // Trigger watering alert when moisture falls below 20%
 
 #pragma region Configuration
 const char* name = "SoilMoistureSensor";
@@ -34,13 +30,8 @@ void h4setup() {
 
   Serial.println("\n================================================");
   Serial.println("--- Automated Soil Moisture System Started ---");
-  Serial.print("Calibration Limits: Dry=");
-  Serial.print(VAL_DRY);
-  Serial.print(" | Wet=");
-  Serial.println(VAL_WET);
-  Serial.print("Watering Trigger Threshold: ");
-  Serial.print(WATER_TRIGGER_PCT);
-  Serial.println("%");
+  Serial.printf("Calibration Limits: Dry=%d | Wet=%d\n", adcDry, adcWet);
+  Serial.printf("DRY below %d%%, WET above %d%%\n", dryBelowPercent, wetAbovePercent);
   Serial.println("================================================");
 }
 
@@ -60,22 +51,21 @@ String readStatus() {
   float voltage = (avgRaw * 3.3) / 1023.0;
 
   // Map and clamp the inverted range to 0-100%
-  int moisturePercent = map(avgRaw, VAL_DRY, VAL_WET, 0, 100);
+  int moisturePercent = map(avgRaw, adcDry, adcWet, 0, 100);
   moisturePercent = constrain(moisturePercent, 0, 100);
 
   JsonDocument doc;
-  doc["ADC"] = avgRaw;
-  doc["voltage"] = voltage;
   doc["moisture"] = moisturePercent;
-
-  // Automation logic handling thresholds
-  if (moisturePercent < WATER_TRIGGER_PCT) {
-    doc["status"] = "ALERT: Soil is DRY! Needs watering.";
-  } else if (moisturePercent > 75) {
-    doc["status"] = "STATUS: Soil is highly saturated / wet.";
+  if (moisturePercent < dryBelowPercent) {
+    doc["state"] = "DRY";
+  } else if (moisturePercent > wetAbovePercent) {
+    doc["state"] = "WET";
   } else {
-    doc["status"] = "STATUS: Soil moisture level is optimal.";
+    doc["state"] = "OPTIMAL";
   }
+
+  doc["adc"] = avgRaw;
+  doc["voltage"] = serialized(String(voltage, 2));
 
   String out;
   serializeJson(doc, out);
