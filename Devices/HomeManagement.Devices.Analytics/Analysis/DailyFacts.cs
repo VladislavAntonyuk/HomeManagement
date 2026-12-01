@@ -1,0 +1,82 @@
+namespace HomeManagement.Devices.Analytics.Analysis;
+
+/// <summary>
+/// What happened in the home in one local day, computed from the recorded history. The language model only explains these numbers.
+/// </summary>
+/// <param name="BaselineDays">How many earlier days with data the day is compared with.</param>
+public sealed record DailyFacts(
+    DateOnly Date,
+    int BaselineDays,
+    IReadOnlyList<SeriesFacts> Series,
+    IReadOnlyList<StateFacts> States,
+    IReadOnlyList<EventFacts> Events,
+    IReadOnlyList<PresenceFacts> Presence)
+{
+    public bool IsEmpty => Series.Count + States.Count + Events.Count + Presence.Count == 0;
+}
+
+/// <summary>
+/// A numeric reading, e.g. a temperature or a power.
+/// </summary>
+/// <param name="Coverage">Share of the day the reading was received in, from 0 to 1.</param>
+/// <param name="ZScore">How unusual the average of the day is compared with the earlier days, in their typical spread; null without enough history.</param>
+/// <param name="TrendPerDay">Change of the daily average per day over the baseline; null without enough history.</param>
+/// <param name="EnergyKwh">Energy of a power reading in watts over the covered part of the day.</param>
+public sealed record SeriesFacts(
+    string Device,
+    string Name,
+    double Average,
+    double Min,
+    TimeOnly MinAt,
+    double Max,
+    TimeOnly MaxAt,
+    double Coverage,
+    double? PreviousAverage,
+    double? BaselineAverage,
+    double? ZScore,
+    double? TrendPerDay,
+    SeriesForecast? Forecast,
+    double? EnergyKwh,
+    IReadOnlyList<Deviation> Deviations)
+{
+    public bool IsUnusual => ZScore is { } z && Math.Abs(z) >= DailyAnalyzer.UnusualZScore || Deviations.Count > 0;
+}
+
+/// <summary>
+/// The expected values of the next day.
+/// </summary>
+public sealed record SeriesForecast(DateOnly Date, double Average, double Min, double Max);
+
+/// <summary>
+/// An hour whose average was far from the same hour of the earlier days.
+/// </summary>
+public sealed record Deviation(TimeOnly Hour, double Value, double Expected);
+
+/// <summary>
+/// A text state that changed during the day, e.g. a lamp, with how long it had each value.
+/// </summary>
+public sealed record StateFacts(string Device, string Name, int Changes, IReadOnlyList<StateDuration> Durations);
+
+public sealed record StateDuration(string Value, TimeSpan Duration);
+
+/// <summary>
+/// Occurrences of an Event action, e.g. detections.
+/// </summary>
+/// <param name="BaselinePerDay">Average count of the earlier days the module was recording on; null without history.</param>
+/// <param name="Values">The most frequent short values of the events, e.g. camera=garden.</param>
+/// <param name="PeakHour">The local hour most events happened in; null when there were none.</param>
+public sealed record EventFacts(string Device, string Name, int Count, double? BaselinePerDay, int? PeakHour, IReadOnlyList<EventValueCount> Values)
+{
+    /// <summary>
+    /// Many more events than usual, e.g. a burst of detections, or none when there are usually several.
+    /// </summary>
+    public bool IsUnusual => BaselinePerDay is { } baseline
+                             && ((Count >= 3 * baseline && Count >= baseline + 5) || (Count == 0 && baseline >= 3));
+}
+
+public sealed record EventValueCount(string Property, string Value, int Count);
+
+/// <summary>
+/// A device that was offline for a part of the day.
+/// </summary>
+public sealed record PresenceFacts(string Device, TimeSpan Offline, int Outages, bool OfflineAtEnd);

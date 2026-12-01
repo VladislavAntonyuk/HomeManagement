@@ -1,0 +1,183 @@
+using System.Text.Json;
+using HomeManagement.Devices.Analytics.Analysis;
+using HomeManagement.Devices.Analytics.Data;
+using HomeManagement.Devices.Analytics.Recording;
+using HomeManagement.Shared;
+
+namespace HomeManagement.Devices.Analytics.Tests;
+
+public class DailyAnalyzerTests
+{
+    private static readonly TimeZoneInfo Kyiv = TimeZoneInfo.FindSystemTimeZoneById("Europe/Kyiv");
+    private static readonly DateOnly Day = new(2026, 11, 30);
+    private static readonly TelemetryFlattener Flattener = new([]);
+
+    private static readonly KnownDevice Outdoor = Device("outdoor", "Outdoor", new DeviceAction("STATUS", CommandType.Get, "status"));
+    private static readonly KnownDevice Frigate = Device("frigate-module", "Frigate", new DeviceAction("Detection", CommandType.Event, "detection"));
+
+    [Fact]
+    public void Analyze_DayLikeTheEarlierOnes_IsNotUnusualAndHasForecast()
+    {
+        // A daily cycle of 0..10 degrees that gets 1 degree colder every day.
+        var buckets = Enumerable.Range(0, 8)
+            .SelectMany(d => DayOf(Day.AddDays(d - 7), hour => 5 - 5 * Math.Cos(hour / 24.0 * 2 * Math.PI) - (d - 7)))
+            .ToList();
+
+        var facts = Analyze(buckets);
+
+        var series = Assert.Single(facts.Series);
+        Assert.Equal("Outdoor", series.Device);
+        Assert.Equal("temperature", series.Name);
+        Assert.False(series.IsUnusual);
+        Assert.Equal(5, series.Average, 1);
+        Assert.Equal(0, series.Min, 1);
+        Assert.Equal(new TimeOnly(0, 0), series.MinAt);
+        Assert.Equal(new TimeOnly(12, 0), series.MaxAt);
+        Assert.Equal(6, series.PreviousAverage!.Value, 1);
+        Assert.Equal(-1, series.TrendPerDay!.Value, 2);
+        Assert.Equal(1, series.Coverage, 2);
+        Assert.Equal(7, facts.BaselineDays);
+
+        var forecast = series.Forecast!;
+        Assert.Equal(Day.AddDays(1), forecast.Date);
+        Assert.Equal(4, forecast.Average, 1);
+        Assert.Equal(-1, forecast.Min, 1);
+        Assert.Equal(9, forecast.Max, 1);
+    }
+
+    [Fact]
+    public void Analyze_ColdDayAndHourlySpike_IsUnusual()
+    {
+        var buckets = Enumerable.Range(0, 7)
+            .SelectMany(d => DayOf(Day.AddDays(d - 7), hour => 5 + Math.Sin(hour) + d * 0.1))
+            .Concat(DayOf(Day, hour => hour == 14 ? 30 : -5 + Math.Sin(hour)))
+            .ToList();
+
+        var series = Assert.Single(Analyze(buckets).Series);
+
+        Assert.True(series.ZScore < -DailyAnalyzer.UnusualZScore);
+        Assert.True(series.IsUnusual);
+        Assert.Contains(series.Deviations, x => x.Hour == new TimeOnly(14, 0) && x.Value == 30);
+    }
+
+    [Fact]
+    public void Analyze_ConstantReading_IsSkipped()
+    {
+        var buckets = Enumerable.Range(0, 3).SelectMany(d => DayOf(Day.AddDays(-d), _ => 229.4)).ToList();
+
+        Assert.Empty(Analyze(buckets).Series);
+    }
+
+    [Fact]
+    public void Analyze_Power_ReturnsEnergyOfTheDay()
+    {
+        var buckets = DayOf(Day, hour => hour is >= 8 and < 18 ? 500 : 0, series: "status.solar1.power", deviceId: "bluetti").ToList();
+
+        var series = Assert.Single(Analyze(buckets).Series);
+
+        Assert.Equal(5, series.EnergyKwh!.Value, 3);
+        Assert.Null(series.Forecast);
+    }
+
+    [Fact]
+    public void Analyze_PresenceAndStates_ReturnsDurations()
+    {
+        var (start, _) = DailyAnalyzer.DayRange(Day, Kyiv);
+        var input = Input(
+            [],
+            statesBefore: [State("lamp", "lamp.status", "off", start.AddDays(-1))],
+            states: [State("lamp", "lamp.status", "on", start.AddHours(18)), State("lamp", "lamp.status", "off", start.AddHours(23))],
+            presenceBefore: [Presence("fridge", true, start.AddDays(-2)), Presence("camera", false, start.AddDays(-3))],
+            presence: [Presence("fridge", false, start.AddHours(1)), Presence("fridge", true, start.AddHours(3)), Presence("fridge", false, start.AddHours(22))]);
+
+        var facts = DailyAnalyzer.Analyze(input, Flattener);
+
+        var state = Assert.Single(facts.States);
+        Assert.Equal(2, state.Changes);
+        Assert.Equal([new StateDuration("off", TimeSpan.FromHours(19)), new StateDuration("on", TimeSpan.FromHours(5))], state.Durations);
+
+        Assert.Equal(
+            [
+                new PresenceFacts("camera", TimeSpan.FromHours(24), 0, true),
+                new PresenceFacts("fridge", TimeSpan.FromHours(4), 2, true)
+            ],
+            facts.Presence);
+    }
+
+    [Fact]
+    public void Analyze_Events_CountsThemAgainstTheRecordingDays()
+    {
+        var (start, _) = DailyAnalyzer.DayRange(Day, Kyiv);
+        // The module recorded on two earlier days, with one detection in total.
+        var buckets = DayOf(Day.AddDays(-1), _ => 1).Concat(DayOf(Day.AddDays(-2), _ => 2)).ToList();
+        List<DeviceEvent> events =
+        [
+            Detection(start.AddDays(-1).AddHours(10), "garden", "person"),
+            Detection(start.AddHours(21), "garden", "person"),
+            Detection(start.AddHours(21).AddMinutes(5), "garden", "cat"),
+            Detection(start.AddHours(9), "yard", "person")
+        ];
+
+        var facts = DailyAnalyzer.Analyze(Input(buckets, events: events), Flattener);
+
+        var detections = Assert.Single(facts.Events);
+        Assert.Equal("Frigate", detections.Device);
+        Assert.Equal("Detection", detections.Name);
+        Assert.Equal(3, detections.Count);
+        Assert.Equal(0.5, detections.BaselinePerDay);
+        Assert.Equal(21, detections.PeakHour);
+        Assert.Equal(new EventValueCount("camera", "garden", 2), detections.Values[0]);
+        Assert.Equal(new EventValueCount("label", "person", 2), detections.Values[1]);
+    }
+
+    [Fact]
+    public void DayRange_ClocksGoBack_DayIs25HoursLong()
+    {
+        var (start, end) = DailyAnalyzer.DayRange(new DateOnly(2026, 10, 25), Kyiv);
+
+        Assert.Equal(TimeSpan.FromHours(25), end - start);
+        Assert.Equal(new DateTime(2026, 10, 24, 21, 0, 0, DateTimeKind.Utc), start);
+    }
+
+    private static DailyFacts Analyze(List<NumericBucket> buckets) => DailyAnalyzer.Analyze(Input(buckets), Flattener);
+
+    private static DailyAnalyzer.AnalysisInput Input(
+        List<NumericBucket> buckets,
+        List<StateChange>? statesBefore = null,
+        List<StateChange>? states = null,
+        List<PresenceChange>? presenceBefore = null,
+        List<PresenceChange>? presence = null,
+        List<DeviceEvent>? events = null)
+        => new(Day, Kyiv, 7, buckets, statesBefore ?? [], states ?? [], presenceBefore ?? [], presence ?? [], events ?? [], [Outdoor, Frigate]);
+
+    /// <summary>
+    /// A full day of 5-minute buckets whose value depends on the local hour.
+    /// </summary>
+    private static IEnumerable<NumericBucket> DayOf(DateOnly date, Func<int, double> valueAtHour, string series = "status.temperature", string deviceId = "outdoor")
+    {
+        var (start, end) = DailyAnalyzer.DayRange(date, Kyiv);
+        for (var time = start; time < end; time += NumericBucket.Width)
+        {
+            var value = valueAtHour(TimeZoneInfo.ConvertTimeFromUtc(time, Kyiv).Hour);
+            yield return new NumericBucket { DeviceId = deviceId, Series = series, StartUtc = time, Count = 2, Sum = 2 * value, Min = value, Max = value };
+        }
+    }
+
+    private static StateChange State(string deviceId, string series, string value, DateTime atUtc)
+        => new() { DeviceId = deviceId, Series = series, Value = value, AtUtc = atUtc };
+
+    private static PresenceChange Presence(string deviceId, bool isOnline, DateTime atUtc)
+        => new() { DeviceId = deviceId, IsOnline = isOnline, AtUtc = atUtc };
+
+    private static DeviceEvent Detection(DateTime atUtc, string camera, string label)
+        => new()
+        {
+            DeviceId = "frigate-module",
+            Key = "detection",
+            AtUtc = atUtc,
+            Payload = JsonSerializer.Serialize(new { id = Guid.NewGuid().ToString(), camera, label, score = 0.9 })
+        };
+
+    private static KnownDevice Device(string deviceId, string name, params DeviceAction[] actions)
+        => new() { DeviceId = deviceId, Name = name, Actions = JsonSerializer.Serialize(actions, DeviceActionsJson.Options) };
+}

@@ -1,0 +1,228 @@
+using System.Globalization;
+using System.Text;
+using HomeManagement.Devices.Analytics.Analysis;
+using HomeManagement.Devices.Analytics.Resources;
+
+namespace HomeManagement.Devices.Analytics.Reports;
+
+/// <summary>
+/// Writes <see cref="DailyFacts"/> as plain text, one line per reading, in the current UI culture.
+/// The same text is the data section of the report and the input of the language model.
+/// </summary>
+public static class ReportFormatter
+{
+    /// <summary>
+    /// Telegram allows 4096 characters in a message, and the workflow adds its title.
+    /// </summary>
+    public const int MaxMessageLength = 3900;
+
+    public static string FormatDate(DateOnly date) => date.ToString("d", CultureInfo.CurrentCulture);
+
+    public static IReadOnlyList<string> FormatFacts(DailyFacts facts)
+    {
+        List<string> lines = [];
+        if (facts.IsEmpty)
+        {
+            lines.Add(Strings.Report_NoData);
+            return lines;
+        }
+
+        AddSection(lines, Strings.Section_Readings, facts.Series.Select(FormatSeries));
+        AddSection(lines, Strings.Section_Events, facts.Events.Select(FormatEvent));
+        AddSection(lines, Strings.Section_States, facts.States.Select(FormatState));
+        AddSection(lines, Strings.Section_Presence, facts.Presence.Select(FormatPresence));
+        return lines;
+    }
+
+    /// <summary>
+    /// The message: the title, the analysis of the model when there is one, and as much of the data as fits.
+    /// </summary>
+    public static string FormatMessage(DateOnly date, string? analysis, string? analysisError, IReadOnlyList<string> facts)
+    {
+        var builder = new StringBuilder();
+        builder.AppendLine(string.Format(CultureInfo.CurrentCulture, Strings.Report_Title, FormatDate(date)));
+        builder.AppendLine();
+        if (!string.IsNullOrWhiteSpace(analysis))
+        {
+            builder.AppendLine(analysis.Trim());
+            builder.AppendLine();
+        }
+        else if (analysisError is not null)
+        {
+            builder.AppendLine(string.Format(CultureInfo.CurrentCulture, Strings.Report_NoAi, analysisError));
+            builder.AppendLine();
+        }
+
+        builder.AppendLine(Strings.Report_Data);
+        AppendLines(builder, facts, MaxMessageLength);
+        return builder.ToString().TrimEnd();
+    }
+
+    /// <summary>
+    /// Joins lines up to a length, so a small model's context or a Telegram message is not exceeded. The most important lines come first.
+    /// </summary>
+    public static string Join(IReadOnlyList<string> lines, int maxLength)
+    {
+        var builder = new StringBuilder();
+        AppendLines(builder, lines, maxLength);
+        return builder.ToString().TrimEnd();
+    }
+
+    public static string FormatNumber(double value)
+    {
+        var magnitude = Math.Abs(value);
+        var digits = magnitude >= 100 ? 0 : magnitude >= 10 ? 1 : 2;
+        var rounded = Math.Round(value, digits);
+        // A small negative value would be shown as -0.
+        return (rounded == 0 ? 0 : rounded).ToString("0.##", CultureInfo.CurrentCulture);
+    }
+
+    public static string FormatDuration(TimeSpan duration)
+    {
+        var minutes = (int)Math.Round(duration.TotalMinutes);
+        return minutes >= 60
+            ? string.Format(CultureInfo.CurrentCulture, Strings.Duration_HoursMinutes, minutes / 60, minutes % 60)
+            : string.Format(CultureInfo.CurrentCulture, Strings.Duration_Minutes, minutes);
+    }
+
+    private static void AppendLines(StringBuilder builder, IReadOnlyList<string> lines, int maxLength)
+    {
+        foreach (var line in lines)
+        {
+            if (builder.Length + line.Length + Strings.Report_Truncated.Length + 2 * Environment.NewLine.Length > maxLength)
+            {
+                builder.AppendLine(Strings.Report_Truncated);
+                return;
+            }
+
+            builder.AppendLine(line);
+        }
+    }
+
+    private static void AddSection(List<string> lines, string title, IEnumerable<string> items)
+    {
+        var list = items.ToList();
+        if (list.Count == 0)
+        {
+            return;
+        }
+
+        lines.Add(title);
+        lines.AddRange(list.Select(x => $"• {x}"));
+    }
+
+    private static string FormatSeries(SeriesFacts series)
+    {
+        List<string> parts =
+        [
+            string.Format(
+                CultureInfo.CurrentCulture,
+                Strings.Series_Line,
+                series.Device,
+                series.Name,
+                FormatNumber(series.Average),
+                FormatNumber(series.Min),
+                FormatTime(series.MinAt),
+                FormatNumber(series.Max),
+                FormatTime(series.MaxAt))
+        ];
+
+        if (series.IsUnusual)
+        {
+            parts.Insert(0, Strings.Series_Unusual);
+        }
+
+        if (series.PreviousAverage is { } previous)
+        {
+            parts.Add(string.Format(CultureInfo.CurrentCulture, Strings.Series_Previous, FormatNumber(previous)));
+        }
+
+        if (series.BaselineAverage is { } baseline)
+        {
+            parts.Add(string.Format(CultureInfo.CurrentCulture, Strings.Series_Baseline, FormatNumber(baseline)));
+        }
+
+        if (series.TrendPerDay is { } trend && Math.Abs(trend) >= 0.005)
+        {
+            parts.Add(string.Format(CultureInfo.CurrentCulture, Strings.Series_Trend, (trend > 0 ? "+" : string.Empty) + FormatNumber(trend)));
+        }
+
+        if (series.EnergyKwh is { } energy)
+        {
+            parts.Add(string.Format(CultureInfo.CurrentCulture, Strings.Series_Energy, FormatNumber(energy)));
+        }
+
+        if (series.Coverage < 0.9)
+        {
+            parts.Add(string.Format(CultureInfo.CurrentCulture, Strings.Series_Coverage, Math.Round(series.Coverage * 100)));
+        }
+
+        parts.AddRange(series.Deviations.Select(x => string.Format(
+            CultureInfo.CurrentCulture,
+            Strings.Series_Deviation,
+            FormatTime(x.Hour),
+            FormatNumber(x.Value),
+            FormatNumber(x.Expected))));
+
+        if (series.Forecast is { } forecast)
+        {
+            parts.Add(string.Format(
+                CultureInfo.CurrentCulture,
+                Strings.Series_Forecast,
+                forecast.Date.ToString("dd.MM", CultureInfo.InvariantCulture),
+                FormatNumber(forecast.Average),
+                FormatNumber(forecast.Min),
+                FormatNumber(forecast.Max)));
+        }
+
+        return string.Join("; ", parts);
+    }
+
+    private static string FormatEvent(EventFacts events)
+    {
+        List<string> parts = [string.Format(CultureInfo.CurrentCulture, Strings.Event_Line, events.Device, events.Name, events.Count)];
+        if (events.IsUnusual)
+        {
+            parts.Insert(0, Strings.Series_Unusual);
+        }
+
+        if (events.BaselinePerDay is { } baseline)
+        {
+            parts.Add(string.Format(CultureInfo.CurrentCulture, Strings.Event_Baseline, FormatNumber(baseline)));
+        }
+
+        if (events.PeakHour is { } hour)
+        {
+            parts.Add(string.Format(CultureInfo.CurrentCulture, Strings.Event_Peak, hour.ToString("00", CultureInfo.InvariantCulture)));
+        }
+
+        if (events.Values.Count > 0)
+        {
+            parts.Add(string.Join(", ", events.Values.Select(x => $"{x.Property}={x.Value} ×{x.Count}")));
+        }
+
+        return string.Join("; ", parts);
+    }
+
+    private static string FormatState(StateFacts state)
+        => string.Format(
+            CultureInfo.CurrentCulture,
+            Strings.State_Line,
+            state.Device,
+            state.Name,
+            state.Changes,
+            string.Join(", ", state.Durations.Select(x => $"{x.Value} {FormatDuration(x.Duration)}")));
+
+    private static string FormatPresence(PresenceFacts presence)
+    {
+        if (presence.Offline >= TimeSpan.FromHours(23) && presence.Outages == 0)
+        {
+            return string.Format(CultureInfo.CurrentCulture, Strings.Presence_AllDay, presence.Device);
+        }
+
+        var line = string.Format(CultureInfo.CurrentCulture, Strings.Presence_Line, presence.Device, FormatDuration(presence.Offline), presence.Outages);
+        return presence.OfflineAtEnd ? $"{line}; {Strings.Presence_StillOffline}" : line;
+    }
+
+    private static string FormatTime(TimeOnly time) => time.ToString("HH:mm", CultureInfo.InvariantCulture);
+}

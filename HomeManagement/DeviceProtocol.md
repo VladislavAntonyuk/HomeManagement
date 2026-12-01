@@ -102,6 +102,7 @@ QoS 1 can deliver a request twice, so ignore a correlation data value that was a
 
 - `HomeManagement.DeviceSdk`: the .NET device library, with Silverback. A device implements `IDeviceHandler` (its actions, commands and readings) and calls `AddDeviceAgent<THandler>`.
 - `HomeManagement.Devices.ProcessDevice`: .NET devices such as the Orange Pi camera, whose actions run processes configured in `CommandsSettings`.
+- `HomeManagement.Devices.Analytics`: a .NET device that reads the telemetry of all devices from the broker and publishes a daily report as an event.
 - `HomeManagement.Cameras`: the camera module of the hub, which exposes Frigate as a device (see below).
 - `Devices/ESP8266/libraries/DeviceApi`: ESP8266 and ESP32 sketches, with H4AsyncMQTT (see `Devices/ESP8266/README.md` and `Devices/ESP32/README.md`).
 

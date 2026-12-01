@@ -1,0 +1,51 @@
+<Project Sdk="Microsoft.NET.Sdk.Worker">
+
+	<PropertyGroup>
+		<TargetFramework>net11.0</TargetFramework>
+		<Nullable>enable</Nullable>
+		<ImplicitUsings>enable</ImplicitUsings>
+		<AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+
+		<PublishAot>false</PublishAot>
+		<PublishSingleFile>false</PublishSingleFile>
+		<SelfContained>false</SelfContained>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="11.0.0">
+			<PrivateAssets>all</PrivateAssets>
+			<IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+		</PackageReference>
+		<PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="11.0.0" />
+		<PackageReference Include="Microsoft.Extensions.AI.OpenAI" Version="11.0.1" />
+		<PackageReference Include="Microsoft.Extensions.Hosting" Version="11.0.0" />
+		<PackageReference Include="Microsoft.Extensions.Hosting.Systemd" Version="11.0.0" />
+		<PackageReference Include="Silverback.Integration.MQTT" Version="5.10.0" />
+		<ProjectReference Include="..\..\HomeManagement.DeviceSdk\HomeManagement.DeviceSdk.csproj" />
+		<ProjectReference Include="..\..\HomeManagement.ServiceDefaults\HomeManagement.ServiceDefaults.csproj" />
+		<!-- appsettings.Development.json holds the settings of the deployed device; deploy.ps1 publishes it as appsettings.json. -->
+		<Content Update="appsettings.*.json">
+			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+			<CopyToPublishDirectory>Never</CopyToPublishDirectory>
+		</Content>
+		<!-- deploy.ps1 runs it on the hub machine to install the systemd service. -->
+		<None Update="install.sh" CopyToPublishDirectory="PreserveNewest" />
+		<!-- deploy.ps1 -Llm runs llm/setup-llm.sh, which downloads the RKLLM runtime and the model. -->
+		<None Update="llm\**" CopyToPublishDirectory="PreserveNewest" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<EmbeddedResource Update="Resources\Strings.resx">
+			<Generator>MSBuild:Compile</Generator>
+			<StronglyTypedFileName>$(IntermediateOutputPath)Strings.Designer.cs</StronglyTypedFileName>
+			<StronglyTypedLanguage>CSharp</StronglyTypedLanguage>
+			<StronglyTypedNamespace>HomeManagement.Devices.Analytics.Resources</StronglyTypedNamespace>
+			<StronglyTypedClassName>Strings</StronglyTypedClassName>
+		</EmbeddedResource>
+	</ItemGroup>
+
+	<ItemGroup>
+		<InternalsVisibleTo Include="HomeManagement.Devices.Analytics.Tests" />
+	</ItemGroup>
+
+</Project>

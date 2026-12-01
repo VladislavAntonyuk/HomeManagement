@@ -371,3 +371,4 @@ home_management.db*
 Devices/ESP8266/**/Config.h
 Devices/ESP32/**/Config.h
 Devices/HomeManagement.Devices.Fridge/Config.cs
+/Devices/HomeManagement.Devices.Analytics/appsettings.Development.json
