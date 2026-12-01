@@ -26,17 +26,26 @@ public sealed class DeviceService(
     /// <summary>
     /// The registered devices with their actions, without their live state.
     /// </summary>
-    public async Task<List<Device>> ListAsync(CancellationToken token = default)
+    public async Task<List<Device>> ListAsync(SearchRequest request, CancellationToken token = default)
     {
         await using var db = await dbContextFactory.CreateDbContextAsync(token);
-        return await db.Devices
-            .Include(x => x.Actions.OrderBy(a => a.Action))
+        var devices = db.Devices.AsQueryable();
+        if (request.DeviceName is { } deviceName)
+        {
+            devices = devices.Where(x => x.Name == deviceName);
+        }
+
+        var actionName = request.ActionName;
+        return await devices
+            .Include(x => x.Actions
+                .Where(a => actionName == null || a.Action == actionName)
+                .OrderBy(a => a.Action))
             .OrderBy(x => x.Name)
             .ToListAsync(token);
     }
 
     public async Task<List<DeviceOverview>> GetDevicesAsync(CancellationToken token = default)
-        => [.. (await ListAsync(token)).Select(GetOverview)];
+        => [.. (await ListAsync(new SearchRequest(), token)).Select(GetOverview)];
 
     /// <summary>
     /// The device with its current presence and info. Cheap: the live state is in memory.
@@ -68,8 +77,19 @@ public sealed class DeviceService(
     public Task<OperationResult> RunActionAsync(int deviceId, int actionId, CancellationToken token = default)
         => RunActionAsync(x => x.Id == deviceId, x => x.Id == actionId, Strings.Device_NotFound, Strings.Action_NotFound, token);
 
-    public Task<OperationResult> RunActionAsync(string deviceName, string actionName, CancellationToken token = default)
-        => RunActionAsync(x => x.Name == deviceName, x => x.Action == actionName, string.Format(Strings.Device_NotFoundNamed, deviceName), string.Format(Strings.Action_NotFoundNamed, actionName), token);
+    /// <summary>
+    /// Runs an action of a device the caller already loaded, e.g. with <see cref="ListAsync"/>.
+    /// </summary>
+    public async Task<OperationResult> RunActionAsync(Device device, DeviceAction action, CancellationToken token = default)
+    {
+        var result = await actionExecutor.ExecuteAsync(device, action, token);
+        return result switch
+        {
+            ActionSucceeded => OperationResult.Success(result.Message),
+            ActionDeviceOffline or ActionValueMissing => OperationResult.Unavailable(result.Message),
+            ActionFailed => OperationResult.Failure(result.Message)
+        };
+    }
 
     public async Task<OperationResult> UpdateAsync(int id, string name, string? description, CancellationToken token = default)
     {
@@ -154,12 +174,6 @@ public sealed class DeviceService(
             return OperationResult.NotFound($"{actionNotFound} on '{device.Name}'.");
         }
 
-        var result = await actionExecutor.ExecuteAsync(device, action, token);
-        return result switch
-        {
-            ActionSucceeded => OperationResult.Success(result.Message),
-            ActionDeviceOffline or ActionValueMissing => OperationResult.Unavailable(result.Message),
-            ActionFailed => OperationResult.Failure(result.Message)
-        };
+        return await RunActionAsync(device, action, token);
     }
 }

@@ -52,7 +52,7 @@ public partial class DeviceWidgets(
 
     private async Task AddAsync()
     {
-        var devices = await deviceService.ListAsync();
+        var devices = await deviceService.ListAsync(new SearchRequest());
         if (devices.Count == 0)
         {
             snackbar.Add(Strings.Widgets_NoDevices, Severity.Info);
@@ -67,7 +67,7 @@ public partial class DeviceWidgets(
 
     private async Task EditAsync(DashboardWidget widget)
     {
-        var devices = await deviceService.ListAsync();
+        var devices = await deviceService.ListAsync(new SearchRequest());
         if (await ShowEditorAsync(string.Format(Strings.Common_EditTitle, DashboardWidgetService.GetTitle(widget)), DashboardWidgetEditModel.From(widget), devices) is { } model)
         {
             snackbar.Add(await widgetService.UpdateAsync(widget.Id, model.ToEntity()));

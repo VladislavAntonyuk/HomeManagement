@@ -127,7 +127,7 @@ public partial class Workflows(
     }
 
     private async Task<IReadOnlyList<DeviceOption>> GetDeviceOptionsAsync()
-        => [.. (await deviceService.ListAsync())
+        => [.. (await deviceService.ListAsync(new SearchRequest()))
             .Select(x => new DeviceOption(
                 x.Id,
                 x.Name,

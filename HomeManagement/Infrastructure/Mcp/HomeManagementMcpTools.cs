@@ -5,6 +5,7 @@ using HomeManagement.Shared;
 using HomeManagement.Infrastructure.Api;
 using HomeManagement.Shared.Api;
 using ModelContextProtocol.Extensions.Apps;
+using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 using System.ComponentModel;
 
@@ -65,13 +66,29 @@ public class HomeManagementMcpTools
         => GetDevicesAsync(deviceService, token);
 
     [McpServerTool(UseStructuredContent = true)]
-    [Description("Runs an action of a device, both found by name")]
+    [Description("Runs an action of a device, both found by name. A Post action sends a command to the device, so the user confirms it first; Get and Event actions return the last value without asking.")]
     public static async Task<McpOperationResult> RunAction(
         [Description("Device name")] string deviceName,
         [Description("Action name")] string action,
+        McpServer server,
         DeviceService deviceService,
         CancellationToken token)
-        => ToMcp(await deviceService.RunActionAsync(deviceName, action, token));
+    {
+        if ((await deviceService.ListAsync(new SearchRequest(deviceName, action), token)).FirstOrDefault() is not { } device)
+        {
+            return ToMcp(OperationResult.NotFound(string.Format(Strings.Device_NotFoundNamed, deviceName)));
+        }
+
+        if (device.Actions.FirstOrDefault() is not { } deviceAction)
+        {
+            return ToMcp(OperationResult.NotFound($"{string.Format(Strings.Action_NotFoundNamed, action)} on '{device.Name}'."));
+        }
+
+        // Get and Event actions only read the last value the device reported; any other action sends a command to it.
+        var readsValue = deviceAction.CommandType is CommandType.Get or CommandType.Event;
+        return ToMcp((readsValue ? null : await ConfirmAsync(server, $"Run action \"{deviceAction.Action}\" on device \"{device.Name}\"?", token))
+            ?? await deviceService.RunActionAsync(device, deviceAction, token));
+    }
 
     [McpServerTool(UseStructuredContent = true, ReadOnly = true)]
     [Description("Lists all workflows with their triggers")]
@@ -79,23 +96,51 @@ public class HomeManagementMcpTools
         => GetWorkflowsAsync(workflowService, token);
 
     [McpServerTool(UseStructuredContent = true)]
-    [Description("Runs a workflow by name now, regardless of its trigger conditions")]
+    [Description("Runs a workflow by name now, regardless of its trigger conditions. The user confirms it first.")]
     public static async Task<McpOperationResult> RunWorkflow(
         [Description("Workflow name")] string name,
+        McpServer server,
         WorkflowService workflowService,
         CancellationToken token)
-        => ToMcp(await workflowService.RunAsync(name, token));
+        => ToMcp(await ConfirmAsync(server, $"Run workflow \"{name}\" now?", token)
+            ?? await workflowService.RunAsync(name, token));
 
     [McpServerTool(UseStructuredContent = true, Idempotent = true)]
-    [Description("Enables or disables a workflow by name")]
+    [Description("Enables or disables a workflow by name. The user confirms it first.")]
     public static async Task<McpOperationResult> SetWorkflowEnabled(
         [Description("Workflow name")] string name,
         [Description("true to enable, false to disable")] bool enabled,
+        McpServer server,
         WorkflowService workflowService,
         CancellationToken token)
-        => ToMcp(await workflowService.SetEnabledAsync(name, enabled, token));
+        => ToMcp(await ConfirmAsync(server, $"{(enabled ? "Enable" : "Disable")} workflow \"{name}\"?", token)
+            ?? await workflowService.SetEnabledAsync(name, enabled, token));
 
     private static McpOperationResult ToMcp(OperationResult result) => new(result.IsSuccess, result.Message);
+
+    /// <summary>
+    /// Asks the user through MCP elicitation before a command that changes the house runs.
+    /// The confirmation comes from the client, not from the agent, so the agent cannot approve it by itself.
+    /// </summary>
+    /// <returns>null when the user confirmed; otherwise the result to return instead of running the command.</returns>
+    private static async Task<OperationResult?> ConfirmAsync(McpServer server, string message, CancellationToken token)
+    {
+        if (server.ClientCapabilities?.Elicitation is null)
+        {
+            return OperationResult.Failure(
+                "Not run: this command needs the user's confirmation, and this MCP client cannot ask for it (no elicitation support).");
+        }
+
+        var result = await server.ElicitAsync(new ElicitRequestParams
+        {
+            Message = message,
+            RequestedSchema = new ElicitRequestParams.RequestSchema()
+        }, token);
+
+        return result.IsAccepted
+            ? null
+            : OperationResult.Failure($"Not run: the user did not confirm ({result.Action}).");
+    }
 
     private static async Task<List<McpDevice>> GetDevicesAsync(DeviceService deviceService, CancellationToken token)
         => (await deviceService.GetDevicesAsync(token))

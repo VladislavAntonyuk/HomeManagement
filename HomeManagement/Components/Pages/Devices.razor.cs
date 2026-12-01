@@ -51,7 +51,7 @@ public partial class Devices(
         await ReloadAsync();
     }
 
-    private async Task ReloadAsync() => _devices = await deviceService.ListAsync();
+    private async Task ReloadAsync() => _devices = await deviceService.ListAsync(new SearchRequest());
 
     private IEnumerable<Device> FilteredDevices()
     {
