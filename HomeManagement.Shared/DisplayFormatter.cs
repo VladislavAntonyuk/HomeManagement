@@ -110,12 +110,24 @@ public static partial class DisplayFormatter
 
     /// <summary>
     /// Shows the value of a dashboard widget: a single value gets its unit, e.g. "21.5 °C", anything longer is shown as <see cref="FormatActionResult"/>.
+    /// Fractional numbers are rounded, e.g. "-5.356789" as "-5.36".
     /// </summary>
     public static string FormatWidgetValue(string value, string? unit)
     {
-        var text = FormatActionResult(value);
+        var text = FormatActionResult(FormatDecimal(value.Trim()) ?? value);
         return string.IsNullOrWhiteSpace(unit) || text.Contains('\n') ? text : $"{text} {unit.Trim()}";
     }
+
+    /// <summary>
+    /// Devices send readings with as many decimals as their sensors give, e.g. "78.62015"; people need at most two.
+    /// Whole numbers and other text are left alone, so ids like "007" keep their form.
+    /// </summary>
+    private static string? FormatDecimal(string value)
+        => value.Contains('.')
+            && double.TryParse(value, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint | NumberStyles.AllowExponent, CultureInfo.InvariantCulture, out var number)
+            && double.IsFinite(number)
+                ? number.ToString("0.##", CultureInfo.CurrentCulture)
+                : null;
 
     /// <summary>
     /// The label of a value a widget shows: the one the user gave it, or one made from the last part of its path, e.g. "$.battery.levelPercent" as "Level percent".
@@ -199,6 +211,10 @@ public static partial class DisplayFormatter
                     AddLeaves(item, $"{path}[{index}]", leaf, leaves);
                 }
 
+                break;
+            case JsonValueKind.Number:
+                var raw = element.GetRawText();
+                leaves.Add((leaf, path, FormatDecimal(raw) ?? raw));
                 break;
             default:
                 leaves.Add((leaf, path, element.ValueKind is JsonValueKind.Null ? "null" : element.ToString()));

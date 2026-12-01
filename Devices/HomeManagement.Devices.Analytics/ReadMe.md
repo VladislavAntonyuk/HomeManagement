@@ -1,14 +1,15 @@
 # HomeManagement.Devices.Analytics
 
-A .NET device that keeps the history of every device on the broker and sends a daily report with an analysis and a forecast.
+A .NET device that keeps the history of every device on the broker and writes a daily report of the last 24 hours with an analysis and a forecast.
 It works offline: the analysis is written by a language model that the module runs itself on the NPU of the hub's RK3588, through the [RKLLM runtime](https://github.com/airockchip/rknn-llm).
 Like any device, it only knows the broker, and the hub only knows its actions.
+The module never sends anything anywhere: it only offers values, and workflows decide what to do with them, e.g. send the report to Telegram.
 
 | Action | Type | Key | Value |
 | --- | --- | --- | --- |
-| Daily Report | Event | `daily-report` | `{"id":"…","date":"2026-11-30","text":"📊 Звіт по дому за 30.11.2026…","isAiWritten":true}` |
-| STATUS | Get | `status` | `{"generating":false,"lastReportDate":"2026-11-30","lastReportAiWritten":true,"lastReportPublished":true,"model":"~/rkllm/model.rkllm","lastAiResult":"ok"}` |
-| Send Report | Post | `report/send` | Creates the report of yesterday now; it arrives as the Daily Report event. |
+| Report | Get | `report` | The latest report as text, e.g. `📊 Home report, 30.11 08:00 – 01.12 08:00…` |
+| STATUS | Get | `status` | `{"generating":false,"lastReportEndUtc":"2026-12-01T06:00:00Z","lastReportAiWritten":true,"model":"~/rkllm/model.rkllm","lastAiResult":"ok"}` |
+| History | Get | `history` | `{"fromUtc":"…","toUtc":"…","resolutionSeconds":3600,"readings":[{"deviceId":"fridge","device":"Fridge","reading":"temperature","name":"Temperature","average":4.2,"min":3.6,"max":9.1,"points":[…]}]}` |
 
 ## How it works
 
@@ -18,49 +19,58 @@ Like any device, it only knows the broker, and the hub only knows its actions.
    Event actions, such as Frigate detections, are kept as they come, and so are online and offline changes.
    The `info` heartbeat and ids, links and settings are not kept.
    Readings are written to SQLite once a minute, in `~/.local/share/HomeManagement.Analytics/analytics.db`, and kept for 180 days.
-3. At 08:00 the module computes the facts of the previous day: average, minimum and maximum of each reading, the energy of power readings, how a day compares with the 7 days before it, hours far from the usual, events, state durations and offline devices.
-   It forecasts the next day with Holt's linear trend method.
+3. Every day at `Analytics:ReportTime`, 08:00 by default, the module computes the facts of the last 24 hours: average, minimum and maximum of each reading, the energy of power readings, how the 24 hours compare with the same 24 hours of the 7 days before, hours far from the usual, events, state durations and offline devices.
+   Earlier periods with less than half the data of the reported one, e.g. the one the module was installed in, are left out of the comparison.
+   It forecasts the next 24 hours with Holt's linear trend method.
    The numbers are computed in code, because a small model gets arithmetic wrong.
+   After a start that missed the report time, the missed report is written right away.
 4. The model explains the facts in a few sentences and gives recommendations.
    When it is off or does not answer, the report has the facts and says why there is no analysis.
-5. The report is published as the Daily Report event.
-   A report that could not be published, because the module was disconnected, is published when it reconnects.
+5. The report becomes the value of the Report action.
 
-A message looks like this:
+A report looks like this:
 
 ```text
-📊 Звіт по дому за 30.11.2026
+📊 Home report, 30.11 08:00 – 01.12 08:00
 
-День був холодним: надворі в середньому -3 °C. Холодильник о 14:00 нагрівся до 9 °C - перевірте дверцята. Сьогодні очікується близько -4 °C.
+The fridge warmed up to 9 °C at 14:00, much more than usual; check its door. Outside it was -2 °C on average and it gets colder by about 0.5 °C a day.
 
-📋 Дані
-Показники:
-• ⚠ незвично; Fridge › temperature: сер. 4,21, мін 3,65 о 15:30, макс 9,05 о 14:00; напередодні 4,01; зазвичай 4; о 14:00 9 замість ~4; прогноз на 01.12: 4,15 (3,77…5,06)
-• Bluetti › solar1.power: сер. 121, мін 0 о 00:00, макс 570 о 12:00; зазвичай 95,5; тренд +6,37/день; енергія 2,9 кВт·год; прогноз на 01.12: 127 (28,6…494)
-Події:
-• ⚠ незвично; Frigate › Detection: 25; зазвичай 5,29/день; найбільше о 22:00; camera=garden ×25, label=person ×15, label=cat ×10
-Пристрої офлайн:
-• Fridge: офлайн 1 год 10 хв, відключень 1
+📋 Data
+Readings:
+• ⚠ unusual; Fridge › temperature: avg 4.31, min 3.65 at 15:30, max 9.05 at 14:00; previous 24 h 4.01; usual 4; at 14:00 9 instead of ~4; forecast for the next 24 h: 4.21 (3.82…5.1)
+• Bluetti › solar1.power: avg 181, min 0 at 08:00, max 570 at 12:00; usual 95.5; trend +11.4/day; energy 2.9 kWh; forecast for the next 24 h: 167 (60.3…525)
+Events:
+• ⚠ unusual; Frigate › Detection: 25; usually 5.29/day; most at 22:00; camera=garden ×25, label=person ×15, label=cat ×10
+Offline devices:
+• LiveCamera: offline the whole time
 ```
+
+## History for AI agents
+
+The History action publishes every numeric reading of the last day, in hourly points with their average, minimum and maximum, counted in `Analytics:TimeZoneId`.
+It is rebuilt every 10 minutes and, like any Get action, the hub keeps the last value.
+The MCP tool `GetDeviceHistory` of the hub picks the readings of one device from it, so AI agents can answer questions such as how cold it was last night.
+The hub never opens the database of the module and never has to ask it.
+Readings are written once a minute, so the latest minute is not in it yet.
 
 ## Telegram
 
-The module does not send messages itself; a workflow does, like for any other device.
-Create a workflow on the hub:
+A workflow on the hub sends the report, like any other device value:
 
-- Trigger: **Analytics › Daily Report**, the event.
-- Step: **Notify** with the message `{Trigger.Result.text}`.
+- Trigger: **Time of day**, after 08:05, a few minutes after `Analytics:ReportTime`, because the model takes about a minute.
+- Step 1: **Run device action** **Analytics › Report**, which returns the latest report.
+- Step 2: **Notify** with the message `{LastStep.Message}`.
 
-The first report comes the morning after the first full day of history.
+The first report comes the morning after the module was installed.
 The comparison with earlier days, unusual values and the forecast need at least 3 days.
-**Send Report** on the Devices page sends the report of yesterday right away.
 
 ## Settings
 
 `appsettings.json`, or `appsettings.Development.json`, which is not committed and which `deploy.ps1` deploys instead when it exists:
 
-- `Analytics:ReportTime`: local time of the report, `08:00` by default, in `Analytics:TimeZoneId`.
-- `Analytics:Culture`: language of the report, `uk-UA` or `en-US`.
+- `Analytics:ReportTime`: local time the report of the last 24 hours is written, `08:00` by default, in `Analytics:TimeZoneId`.
+- `Analytics:Culture`: language of the report, `en-US` by default.
+  `uk-UA` works too, but Qwen3-1.7B writes poor Ukrainian, so its analysis is clearer in English.
 - `Analytics:BaselineDays`: how many earlier days a day is compared with, 7 by default.
 - `Analytics:RetentionDays`: how long the history is kept, 180 days by default.
 - `Analytics:ExcludedKeys` and `Analytics:ExcludedProperties`: telemetry keys and JSON properties that are not kept.

@@ -28,10 +28,13 @@
     <value>найбільше о {0}:00</value>
   </data>
   <data name="Presence_AllDay" xml:space="preserve">
-    <value>{0}: офлайн увесь день</value>
+    <value>{0}: офлайн увесь час</value>
   </data>
   <data name="Presence_Line" xml:space="preserve">
     <value>{0}: офлайн {1}, відключень {2}</value>
+  </data>
+  <data name="Presence_Offline" xml:space="preserve">
+    <value>{0}: офлайн {1}</value>
   </data>
   <data name="Presence_StillOffline" xml:space="preserve">
     <value>досі офлайн</value>
@@ -49,7 +52,7 @@
     <value>За цей день не записано жодних даних.</value>
   </data>
   <data name="Report_Title" xml:space="preserve">
-    <value>📊 Звіт по дому за {0}</value>
+    <value>📊 Звіт по дому, {0} – {1}</value>
   </data>
   <data name="Report_Truncated" xml:space="preserve">
     <value>…та інше</value>
@@ -70,7 +73,7 @@
     <value>зазвичай {0}</value>
   </data>
   <data name="Series_Coverage" xml:space="preserve">
-    <value>дані за {0}% доби</value>
+    <value>дані за {0}% з 24 год</value>
   </data>
   <data name="Series_Deviation" xml:space="preserve">
     <value>о {0} {1} замість ~{2}</value>
@@ -79,13 +82,13 @@
     <value>енергія {0} кВт·год</value>
   </data>
   <data name="Series_Forecast" xml:space="preserve">
-    <value>прогноз на {0}: {1} ({2}…{3})</value>
+    <value>прогноз на наступні 24 год: {0} ({1}…{2})</value>
   </data>
   <data name="Series_Line" xml:space="preserve">
     <value>{0} › {1}: сер. {2}, мін {3} о {4}, макс {5} о {6}</value>
   </data>
   <data name="Series_Previous" xml:space="preserve">
-    <value>напередодні {0}</value>
+    <value>попередні 24 год {0}</value>
   </data>
   <data name="Series_Trend" xml:space="preserve">
     <value>тренд {0}/день</value>

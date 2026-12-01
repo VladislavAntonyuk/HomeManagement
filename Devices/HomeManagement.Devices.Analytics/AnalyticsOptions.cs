@@ -22,7 +22,7 @@ public sealed class AnalyticsOptions
     /// <summary>
     /// Language of the report, e.g. uk-UA or en-US.
     /// </summary>
-    public string Culture { get; set; } = "uk-UA";
+    public string Culture { get; set; } = "en-US";
 
     /// <summary>
     /// How many past days the report compares a day with, and the forecast is based on.

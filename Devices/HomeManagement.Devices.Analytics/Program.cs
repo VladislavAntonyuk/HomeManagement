@@ -4,6 +4,7 @@ using HomeManagement.DeviceSdk;
 using HomeManagement.Devices.Analytics;
 using HomeManagement.Devices.Analytics.Analysis;
 using HomeManagement.Devices.Analytics.Data;
+using HomeManagement.Devices.Analytics.History;
 using HomeManagement.Devices.Analytics.Recording;
 using HomeManagement.Devices.Analytics.Reports;
 using HomeManagement.Devices.Analytics.Reports.Rkllm;
@@ -66,6 +67,7 @@ builder.Services.AddSingleton<IChatClient>(sp =>
 builder.Services.AddSingleton<TelemetryRecorder>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<TelemetryRecorder>());
 builder.Services.AddSingleton<DailyAnalyzer>();
+builder.Services.AddSingleton<HistoryReader>();
 builder.Services.AddSingleton<AiReportWriter>();
 builder.Services.AddSingleton<ReportService>();
 builder.Services.AddHostedService<ReportScheduler>();

@@ -37,6 +37,7 @@ builder.Services.AddMcpServer(options => options.ServerInstructions = McpServerI
     .WithHttpTransport()
     .AddAuthorizationFilters()
     .WithTools<HomeManagementMcpTools>()
+    .WithTools<DeviceHistoryMcpTools>()
     .WithResources<HomeManagementMcpResources>()
     .WithMcpApps();
 

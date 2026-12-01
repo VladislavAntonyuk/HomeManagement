@@ -17,7 +17,7 @@ public sealed class TelemetryFlattener(IEnumerable<string> excludedProperties)
     /// <summary>
     /// Longer texts are messages or ids, not states.
     /// </summary>
-    public const int MaxStateLength = 40;
+    public const int MaxStateLength = 24;
 
     private const int MaxDepth = 4;
 

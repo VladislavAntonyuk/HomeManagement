@@ -38,6 +38,12 @@ public class TelemetryFlattenerTests
         Assert.Equal([new TelemetryValue("humid", 51, null)], values);
     }
 
+    [Theory]
+    [InlineData("Температура: -50.00 °C | Вологість: 0 %")]
+    [InlineData("a message that is not a state")]
+    public void Flatten_Message_ReturnsNothing(string payload)
+        => Assert.Empty(_flattener.Flatten(payload));
+
     [Fact]
     public void Flatten_LongPlainText_ReturnsNothing()
         => Assert.Empty(_flattener.Flatten("Температура: -50.00 °C | Вологість: 0 % | Тиск: невідомо"));

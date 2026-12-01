@@ -5,7 +5,7 @@ using Microsoft.Extensions.Options;
 namespace HomeManagement.Devices.Analytics.Reports;
 
 /// <summary>
-/// Creates the report of the previous day at <see cref="AnalyticsOptions.ReportTime"/>, or right after a start that missed it,
+/// Creates the report of the last 24 hours every day at <see cref="AnalyticsOptions.ReportTime"/>, or right after a start that missed it,
 /// and deletes the old history once a day.
 /// </summary>
 public sealed class ReportScheduler(
@@ -33,7 +33,7 @@ public sealed class ReportScheduler(
             }
             catch (Exception e) when (e is not OperationCanceledException)
             {
-                logger.LogError(e, "Failed to create or publish the daily report; trying again in {Delay}.", RetryDelay);
+                logger.LogError(e, "Failed to create the report; trying again in {Delay}.", RetryDelay);
                 _nextAttempt = timeProvider.GetUtcNow() + RetryDelay;
             }
         }
@@ -51,29 +51,22 @@ public sealed class ReportScheduler(
             _cleanedOn = today;
         }
 
-        // Disconnected, the report could not go out, and right after a start the twins with the device names have not arrived yet.
-        if (!telemetryPublisher.IsConnected)
+        // Right after a start the twins with the device names have not arrived yet, and a report could not be published.
+        if (!telemetryPublisher.IsConnected || timeProvider.GetUtcNow() < _nextAttempt)
         {
             return;
         }
 
-        await reports.PublishPendingAsync(token);
-
-        if (timeProvider.GetUtcNow() < _nextAttempt)
-        {
-            return;
-        }
-
-        // Only the latest day that is due: after a long downtime the owner wants today's news, not a backlog.
-        var due = TimeOnly.FromDateTime(localNow) >= options.Value.ReportTime ? today.AddDays(-1) : today.AddDays(-2);
-        if (await reports.ExistsAsync(due, token)
+        // Only the latest report that is due: after a long downtime the owner wants today's news, not a backlog.
+        var dueDate = TimeOnly.FromDateTime(localNow) >= options.Value.ReportTime ? today : today.AddDays(-1);
+        var endUtc = analyzer.ToUtc(dueDate.ToDateTime(options.Value.ReportTime));
+        if (await reports.ExistsAsync(endUtc, token)
             // Before the module was installed there is nothing to report.
-            || !await analyzer.HasDataAsync(due, token))
+            || !await analyzer.HasDataAsync(endUtc, token))
         {
             return;
         }
 
-        // False while a report asked for with the Send Report command is being created; the next check sees it.
-        await reports.TryGenerateAsync(due, token);
+        await reports.GenerateAsync(endUtc, token);
     }
 }

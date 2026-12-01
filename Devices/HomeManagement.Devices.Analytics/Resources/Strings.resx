@@ -28,10 +28,13 @@
     <value>most at {0}:00</value>
   </data>
   <data name="Presence_AllDay" xml:space="preserve">
-    <value>{0}: offline all day</value>
+    <value>{0}: offline the whole time</value>
   </data>
   <data name="Presence_Line" xml:space="preserve">
     <value>{0}: offline {1}, outages {2}</value>
+  </data>
+  <data name="Presence_Offline" xml:space="preserve">
+    <value>{0}: offline {1}</value>
   </data>
   <data name="Presence_StillOffline" xml:space="preserve">
     <value>still offline</value>
@@ -49,7 +52,7 @@
     <value>No data was recorded for this day.</value>
   </data>
   <data name="Report_Title" xml:space="preserve">
-    <value>📊 Home report for {0}</value>
+    <value>📊 Home report, {0} – {1}</value>
   </data>
   <data name="Report_Truncated" xml:space="preserve">
     <value>…and more</value>
@@ -70,7 +73,7 @@
     <value>usual {0}</value>
   </data>
   <data name="Series_Coverage" xml:space="preserve">
-    <value>data for {0}% of the day</value>
+    <value>data for {0}% of the 24 h</value>
   </data>
   <data name="Series_Deviation" xml:space="preserve">
     <value>at {0} {1} instead of ~{2}</value>
@@ -79,13 +82,13 @@
     <value>energy {0} kWh</value>
   </data>
   <data name="Series_Forecast" xml:space="preserve">
-    <value>forecast for {0}: {1} ({2}…{3})</value>
+    <value>forecast for the next 24 h: {0} ({1}…{2})</value>
   </data>
   <data name="Series_Line" xml:space="preserve">
     <value>{0} › {1}: avg {2}, min {3} at {4}, max {5} at {6}</value>
   </data>
   <data name="Series_Previous" xml:space="preserve">
-    <value>day before {0}</value>
+    <value>previous 24 h {0}</value>
   </data>
   <data name="Series_Trend" xml:space="preserve">
     <value>trend {0}/day</value>

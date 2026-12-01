@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.RegularExpressions;
 using HomeManagement.Devices.Analytics.Resources;
 using Microsoft.Extensions.AI;
@@ -22,7 +23,9 @@ public sealed partial class AiReportWriter(IChatClient chatClient, IOptions<LlmO
 
     private const int MaxErrorLength = 200;
 
-    public async Task<AiAnalysis> WriteAsync(DateOnly date, IReadOnlyList<string> facts, CancellationToken token)
+    /// <param name="from">Local start of the reported 24 hours.</param>
+    /// <param name="to">Local end of the reported 24 hours.</param>
+    public async Task<AiAnalysis> WriteAsync(DateTime from, DateTime to, IReadOnlyList<string> facts, CancellationToken token)
     {
         var settings = options.Value;
         if (!settings.Enabled)
@@ -32,7 +35,7 @@ public sealed partial class AiReportWriter(IChatClient chatClient, IOptions<LlmO
 
         List<ChatMessage> messages =
         [
-            new(ChatRole.System, BuildInstructions(date, settings.HomeDescription)),
+            new(ChatRole.System, BuildInstructions(from, to, settings.HomeDescription)),
             new(ChatRole.User, $"{ReportFormatter.Join(facts, MaxFactsLength)}\n\n{settings.PromptSuffix}".TrimEnd())
         ];
 
@@ -70,17 +73,20 @@ public sealed partial class AiReportWriter(IChatClient chatClient, IOptions<LlmO
         }
     }
 
-    internal static string BuildInstructions(DateOnly date, string? homeDescription)
+    internal static string BuildInstructions(DateTime from, DateTime to, string? homeDescription)
     {
-        var next = ReportFormatter.FormatDate(date.AddDays(1));
         var instructions = $"""
-            You are the analyst of a smart home. The user message lists facts about {ReportFormatter.FormatDate(date)}, computed from the history of the home's sensors and devices.
-            Lines marked with ⚠ are unusual compared with the earlier days. "Forecast" values are the expected values for {next}.
+            You are the analyst of a smart home. The user message lists facts about the 24 hours from {ReportFormatter.FormatTime(from)} to {ReportFormatter.FormatTime(to)},
+            computed from the history of the home's sensors and devices and compared with the same 24 hours of the earlier days.
+            Lines marked with ⚠ are unusual compared with the earlier days. "Forecast" values are the expected values for the next 24 hours.
             Write a short report for the owner in {Strings.Prompt_Language}, as plain text for a Telegram message:
-            1. The day in two or three sentences: the main readings, e.g. temperatures, energy and events.
+            1. The 24 hours in two or three sentences: the main readings, e.g. temperatures, energy and events.
             2. What was unusual, and a possible reason. Skip this part when nothing was unusual.
-            3. What to expect on {next}, with numbers from the forecasts.
-            4. One to three practical recommendations, only when the facts support them.
+            3. What to expect in the next 24 hours, with numbers from the lines that have a forecast. When no line has a forecast, skip this part: there is not enough history yet.
+            4. One to three practical recommendations, only when a fact clearly calls for an action, e.g. an unusual reading or a device offline for long. Otherwise skip this part.
+            Start right with the summary: the message already has a title with the date, so do not repeat the date or the time.
+            Each fact line is "device › reading: values"; keep each value with its own reading and unit (°C for temperature, % for humidity and battery, W for power, V for voltage).
+            Mention offline devices only when they were offline for a long time.
             Use only the numbers and devices in the facts; never invent values. Round numbers. Do not use Markdown, tables or headings. At most 1200 characters.
             """;
 

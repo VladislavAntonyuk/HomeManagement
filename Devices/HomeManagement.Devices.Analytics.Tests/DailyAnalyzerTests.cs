@@ -13,7 +13,13 @@ public class DailyAnalyzerTests
     private static readonly TelemetryFlattener Flattener = new([]);
 
     private static readonly KnownDevice Outdoor = Device("outdoor", "Outdoor", new DeviceAction("STATUS", CommandType.Get, "status"));
-    private static readonly KnownDevice Frigate = Device("frigate-module", "Frigate", new DeviceAction("Detection", CommandType.Event, "detection"));
+    private static readonly KnownDevice Frigate = Device(
+        "frigate-module",
+        "Frigate",
+        new DeviceAction("Detection", CommandType.Event, "detection"),
+        new DeviceAction("garden State", CommandType.Get, "cameras/garden"));
+
+    private static readonly KnownDevice[] OtherDevices = [Device("fridge", "fridge"), Device("camera", "camera"), Device("lamp", "lamp")];
 
     [Fact]
     public void Analyze_DayLikeTheEarlierOnes_IsNotUnusualAndHasForecast()
@@ -39,7 +45,6 @@ public class DailyAnalyzerTests
         Assert.Equal(7, facts.BaselineDays);
 
         var forecast = series.Forecast!;
-        Assert.Equal(Day.AddDays(1), forecast.Date);
         Assert.Equal(4, forecast.Average, 1);
         Assert.Equal(-1, forecast.Min, 1);
         Assert.Equal(9, forecast.Max, 1);
@@ -58,6 +63,61 @@ public class DailyAnalyzerTests
         Assert.True(series.ZScore < -DailyAnalyzer.UnusualZScore);
         Assert.True(series.IsUnusual);
         Assert.Contains(series.Deviations, x => x.Hour == new TimeOnly(14, 0) && x.Value == 30);
+    }
+
+    [Fact]
+    public void Analyze_EndsAtAnyTime_ReportsTheLast24Hours()
+    {
+        // Every day is 0 before noon and 10 after it, until 10:00 today.
+        var (start, _) = DailyAnalyzer.DayRange(Day, Kyiv);
+        var endUtc = start.AddHours(10);
+        var buckets = Enumerable.Range(1, 7)
+            .SelectMany(d => DayOf(Day.AddDays(-d), hour => hour < 12 ? 0 : 10))
+            .Concat(DayOf(Day, hour => hour < 12 ? 0 : 10).Where(x => x.StartUtc < endUtc))
+            .ToList();
+
+        var facts = DailyAnalyzer.Analyze(Input(buckets) with { EndUtc = endUtc }, Flattener);
+
+        Assert.Equal(new DateTime(2026, 11, 29, 10, 0, 0), facts.From);
+        Assert.Equal(new DateTime(2026, 11, 30, 10, 0, 0), facts.To);
+        var series = Assert.Single(facts.Series);
+        // From 10:00 to 12:00 and from 00:00 to 10:00 it is 0, from 12:00 to 24:00 it is 10.
+        Assert.Equal(5, series.Average, 3);
+        Assert.Equal(5, series.BaselineAverage!.Value, 3);
+        Assert.False(series.IsUnusual);
+        Assert.Equal(1, series.Coverage, 2);
+        Assert.Equal(5, series.Forecast!.Average, 1);
+    }
+
+    [Fact]
+    public void Analyze_FirstSeenStatesAndUnknownDevices_AreNotReported()
+    {
+        var (start, _) = DailyAnalyzer.DayRange(Day, Kyiv);
+        var input = Input(
+            [],
+            // The module saw these for the first time today: a value, not a change.
+            states: [State("bluetti", "status.model", "AP300", start.AddHours(19)), State("lamp", "lamp.status", "off", start.AddHours(19))],
+            // A status without a twin, and a device that was offline when the module first saw it.
+            presence: [Presence("frigate", false, start.AddHours(19)), Presence("fridge", false, start.AddHours(19))]);
+
+        var facts = DailyAnalyzer.Analyze(input, Flattener);
+
+        Assert.Empty(facts.States);
+        Assert.Equal([new PresenceFacts("fridge", TimeSpan.FromHours(5), 0, true)], facts.Presence);
+    }
+
+    [Fact]
+    public void Analyze_PartsOfADevice_AreNamedByTheirAction()
+    {
+        var (start, _) = DailyAnalyzer.DayRange(Day, Kyiv);
+        var input = Input(
+            [],
+            statesBefore: [State("frigate-module", "cameras/garden.clip", "false", start.AddDays(-1))],
+            states: [State("frigate-module", "cameras/garden.clip", "true", start.AddHours(9))]);
+
+        var state = Assert.Single(DailyAnalyzer.Analyze(input, Flattener).States);
+
+        Assert.Equal("garden State › clip", state.Name);
     }
 
     [Fact]
@@ -148,7 +208,7 @@ public class DailyAnalyzerTests
         List<PresenceChange>? presenceBefore = null,
         List<PresenceChange>? presence = null,
         List<DeviceEvent>? events = null)
-        => new(Day, Kyiv, 7, buckets, statesBefore ?? [], states ?? [], presenceBefore ?? [], presence ?? [], events ?? [], [Outdoor, Frigate]);
+        => new(DailyAnalyzer.DayRange(Day, Kyiv).EndUtc, Kyiv, 7, buckets, statesBefore ?? [], states ?? [], presenceBefore ?? [], presence ?? [], events ?? [], [Outdoor, Frigate, .. OtherDevices]);
 
     /// <summary>
     /// A full day of 5-minute buckets whose value depends on the local hour.

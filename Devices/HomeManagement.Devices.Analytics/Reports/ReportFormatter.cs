@@ -16,7 +16,10 @@ public static class ReportFormatter
     /// </summary>
     public const int MaxMessageLength = 3900;
 
-    public static string FormatDate(DateOnly date) => date.ToString("d", CultureInfo.CurrentCulture);
+    /// <summary>
+    /// A local time of the reported period, e.g. 01.12 08:00.
+    /// </summary>
+    public static string FormatTime(DateTime local) => local.ToString("dd.MM HH:mm", CultureInfo.InvariantCulture);
 
     public static IReadOnlyList<string> FormatFacts(DailyFacts facts)
     {
@@ -37,10 +40,12 @@ public static class ReportFormatter
     /// <summary>
     /// The message: the title, the analysis of the model when there is one, and as much of the data as fits.
     /// </summary>
-    public static string FormatMessage(DateOnly date, string? analysis, string? analysisError, IReadOnlyList<string> facts)
+    /// <param name="from">Local start of the reported 24 hours.</param>
+    /// <param name="to">Local end of the reported 24 hours.</param>
+    public static string FormatMessage(DateTime from, DateTime to, string? analysis, string? analysisError, IReadOnlyList<string> facts)
     {
         var builder = new StringBuilder();
-        builder.AppendLine(string.Format(CultureInfo.CurrentCulture, Strings.Report_Title, FormatDate(date)));
+        builder.AppendLine(string.Format(CultureInfo.CurrentCulture, Strings.Report_Title, FormatTime(from), FormatTime(to)));
         builder.AppendLine();
         if (!string.IsNullOrWhiteSpace(analysis))
         {
@@ -169,7 +174,6 @@ public static class ReportFormatter
             parts.Add(string.Format(
                 CultureInfo.CurrentCulture,
                 Strings.Series_Forecast,
-                forecast.Date.ToString("dd.MM", CultureInfo.InvariantCulture),
                 FormatNumber(forecast.Average),
                 FormatNumber(forecast.Min),
                 FormatNumber(forecast.Max)));
@@ -220,7 +224,10 @@ public static class ReportFormatter
             return string.Format(CultureInfo.CurrentCulture, Strings.Presence_AllDay, presence.Device);
         }
 
-        var line = string.Format(CultureInfo.CurrentCulture, Strings.Presence_Line, presence.Device, FormatDuration(presence.Offline), presence.Outages);
+        // A device that was already offline when the module first saw it had no outage it watched.
+        var line = presence.Outages > 0
+            ? string.Format(CultureInfo.CurrentCulture, Strings.Presence_Line, presence.Device, FormatDuration(presence.Offline), presence.Outages)
+            : string.Format(CultureInfo.CurrentCulture, Strings.Presence_Offline, presence.Device, FormatDuration(presence.Offline));
         return presence.OfflineAtEnd ? $"{line}; {Strings.Presence_StillOffline}" : line;
     }
 

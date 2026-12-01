@@ -1,11 +1,15 @@
 namespace HomeManagement.Devices.Analytics.Analysis;
 
 /// <summary>
-/// What happened in the home in one local day, computed from the recorded history. The language model only explains these numbers.
+/// What happened in the home in the 24 hours from <see cref="From"/> to <see cref="To"/>, computed from the recorded history.
+/// The language model only explains these numbers.
 /// </summary>
-/// <param name="BaselineDays">How many earlier days with data the day is compared with.</param>
+/// <param name="From">Local start of the 24 hours.</param>
+/// <param name="To">Local end of the 24 hours.</param>
+/// <param name="BaselineDays">How many earlier 24-hour periods with data the period is compared with.</param>
 public sealed record DailyFacts(
-    DateOnly Date,
+    DateTime From,
+    DateTime To,
     int BaselineDays,
     IReadOnlyList<SeriesFacts> Series,
     IReadOnlyList<StateFacts> States,
@@ -18,10 +22,11 @@ public sealed record DailyFacts(
 /// <summary>
 /// A numeric reading, e.g. a temperature or a power.
 /// </summary>
-/// <param name="Coverage">Share of the day the reading was received in, from 0 to 1.</param>
-/// <param name="ZScore">How unusual the average of the day is compared with the earlier days, in their typical spread; null without enough history.</param>
-/// <param name="TrendPerDay">Change of the daily average per day over the baseline; null without enough history.</param>
-/// <param name="EnergyKwh">Energy of a power reading in watts over the covered part of the day.</param>
+/// <param name="Coverage">Share of the 24 hours the reading was received in, from 0 to 1.</param>
+/// <param name="PreviousAverage">The average of the 24 hours before.</param>
+/// <param name="ZScore">How unusual the average is compared with the earlier periods, in their typical spread; null without enough history.</param>
+/// <param name="TrendPerDay">Change of the average per day over the baseline; null without enough history.</param>
+/// <param name="EnergyKwh">Energy of a power reading in watts over the covered part of the 24 hours.</param>
 public sealed record SeriesFacts(
     string Device,
     string Name,
@@ -43,17 +48,17 @@ public sealed record SeriesFacts(
 }
 
 /// <summary>
-/// The expected values of the next day.
+/// The expected values of the next 24 hours.
 /// </summary>
-public sealed record SeriesForecast(DateOnly Date, double Average, double Min, double Max);
+public sealed record SeriesForecast(double Average, double Min, double Max);
 
 /// <summary>
-/// An hour whose average was far from the same hour of the earlier days.
+/// An hour whose average was far from the same hour of the earlier periods.
 /// </summary>
 public sealed record Deviation(TimeOnly Hour, double Value, double Expected);
 
 /// <summary>
-/// A text state that changed during the day, e.g. a lamp, with how long it had each value.
+/// A text state that changed during the 24 hours, e.g. a lamp, with how long it had each value.
 /// </summary>
 public sealed record StateFacts(string Device, string Name, int Changes, IReadOnlyList<StateDuration> Durations);
 
@@ -62,7 +67,7 @@ public sealed record StateDuration(string Value, TimeSpan Duration);
 /// <summary>
 /// Occurrences of an Event action, e.g. detections.
 /// </summary>
-/// <param name="BaselinePerDay">Average count of the earlier days the module was recording on; null without history.</param>
+/// <param name="BaselinePerDay">Average count of the earlier 24-hour periods the module was recording in; null without history.</param>
 /// <param name="Values">The most frequent short values of the events, e.g. camera=garden.</param>
 /// <param name="PeakHour">The local hour most events happened in; null when there were none.</param>
 public sealed record EventFacts(string Device, string Name, int Count, double? BaselinePerDay, int? PeakHour, IReadOnlyList<EventValueCount> Values)

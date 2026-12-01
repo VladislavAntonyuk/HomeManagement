@@ -98,14 +98,17 @@ public sealed class KnownDevice
     public DateTime UpdatedUtc { get; set; }
 }
 
+/// <summary>
+/// A report of the 24 hours before <see cref="EndUtc"/>, which the Report action returns.
+/// </summary>
 public sealed class DailyReport
 {
     public long Id { get; set; }
 
     /// <summary>
-    /// The local day the report is about.
+    /// The end of the 24 hours the report is about, e.g. today at the report time.
     /// </summary>
-    public DateOnly Date { get; set; }
+    public DateTime EndUtc { get; set; }
 
     public required string Text { get; set; }
 
@@ -115,9 +118,4 @@ public sealed class DailyReport
     public bool IsAiWritten { get; set; }
 
     public DateTime CreatedUtc { get; set; }
-
-    /// <summary>
-    /// When the report was published as the Daily Report event; null while it waits for the broker.
-    /// </summary>
-    public DateTime? PublishedUtc { get; set; }
 }

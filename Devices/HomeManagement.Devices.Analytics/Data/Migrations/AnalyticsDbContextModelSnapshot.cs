@@ -15,7 +15,7 @@ partial class AnalyticsDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261201073535_Initial";
+    public override string LastMigrationId => "20261201182831_ReportPeriod";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -31,14 +31,11 @@ partial class AnalyticsDbContextModelSnapshot : ModelSnapshot
                 b.Property<DateTime>("CreatedUtc")
                     .HasColumnType("TEXT");
 
-                b.Property<DateOnly>("Date")
+                b.Property<DateTime>("EndUtc")
                     .HasColumnType("TEXT");
 
                 b.Property<bool>("IsAiWritten")
                     .HasColumnType("INTEGER");
-
-                b.Property<DateTime?>("PublishedUtc")
-                    .HasColumnType("TEXT");
 
                 b.Property<string>("Text")
                     .IsRequired()
@@ -46,7 +43,7 @@ partial class AnalyticsDbContextModelSnapshot : ModelSnapshot
 
                 b.HasKey("Id");
 
-                b.HasIndex("Date")
+                b.HasIndex("EndUtc")
                     .IsUnique();
 
                 b.ToTable("DailyReports");

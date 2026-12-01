@@ -66,7 +66,7 @@ public sealed class AnalyticsDbContext(DbContextOptions<AnalyticsDbContext> opti
 
         modelBuilder.Entity<DailyReport>(entity =>
         {
-            entity.HasIndex(x => x.Date).IsUnique();
+            entity.HasIndex(x => x.EndUtc).IsUnique();
         });
     }
 
