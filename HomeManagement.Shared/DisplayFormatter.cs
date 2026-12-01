@@ -65,11 +65,29 @@ public static partial class DisplayFormatter
         return (name, number) switch
         {
             ("UptimeSeconds", { } seconds) => (SharedStrings.MetricUptime, FormatDuration(TimeSpan.FromSeconds(seconds))),
-            ("Rssi", { } rssi) => (SharedStrings.MetricWifiSignal, $"{rssi.ToString(CultureInfo.CurrentCulture)} dBm"),
+            ("Rssi", { } rssi) => (SharedStrings.MetricWifiSignal, FormatWifiSignal(rssi)),
             ("FreeHeap", { } bytes) => (SharedStrings.MetricFreeMemory, FormatBytes((long)bytes)),
             ("Temperature", { } celsius) => (SharedStrings.MetricTemperature, FormatTemperature(celsius)),
             _ => (ToLabel(name), value)
         };
+    }
+
+    /// <summary>
+    /// Shows the signal as bars, like the Wi-Fi icon of a phone, before the value, e.g. "▂▄▆ -61 dBm".
+    /// 3 bars down to -75 dBm, 2 bars down to -85 dBm, where drops become likely, and 1 bar below.
+    /// ESP boards report 0 or a positive value, e.g. 31, while they are not connected, so those show only the value.
+    /// </summary>
+    private static string FormatWifiSignal(double rssi)
+    {
+        var value = $"{rssi.ToString(CultureInfo.CurrentCulture)} dBm";
+        var bars = rssi switch
+        {
+            >= 0 => null,
+            >= -75 => "▂▄▆",
+            >= -85 => "▂▄",
+            _ => "▂"
+        };
+        return bars is null ? value : $"{bars} {value}";
     }
 
     public static IReadOnlyList<DeviceMetricDto> FormatMetrics(DeviceInfo info)
