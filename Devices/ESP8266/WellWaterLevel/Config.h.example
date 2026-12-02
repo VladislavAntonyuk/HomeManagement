@@ -10,6 +10,9 @@ const uint16_t mqttPort = 1883;
 const char* mqttUsername = "";
 const char* mqttPassword = "";
 
+// Password for firmware uploads over Wi-Fi (OTA) from the Arduino IDE or arduino-cli. Leave empty to disable OTA.
+const char* otaPassword = "";
+
 // Well geometry, measured from the ultrasonic sensor.
 // Distance from the sensor down to the bottom of the well, in cm.
 const float sensorToBottomCm = 500.0;

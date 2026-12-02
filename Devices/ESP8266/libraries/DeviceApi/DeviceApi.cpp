@@ -1,6 +1,7 @@
 #include "DeviceApi.h"
 
 #include <ArduinoJson.h>
+#include <ArduinoOTA.h>
 #if defined(ARDUINO_ARCH_ESP32)
 #include <WiFi.h>
 #else
@@ -65,6 +66,10 @@ void MqttDevice::setTelemetryInterval(uint32_t intervalMs) {
   _telemetryIntervalMs = intervalMs;
 }
 
+void MqttDevice::enableOta(const char* password) {
+  _otaPassword = password;
+}
+
 bool MqttDevice::isConnected() const {
   return _isConnected;
 }
@@ -98,6 +103,54 @@ void MqttDevice::begin(const MqttSettings& settings) {
       publishAllTelemetry();
     }
   });
+
+  beginOta();
+}
+
+void MqttDevice::beginOta() {
+  if (_otaPassword == nullptr) {
+    return;
+  }
+
+  if (strlen(_otaPassword) == 0) {
+    Serial.println("OTA is disabled, because the OTA password is empty.");
+    return;
+  }
+
+  ArduinoOTA.setHostname(_deviceId.c_str());
+  ArduinoOTA.setPassword(_otaPassword);
+  ArduinoOTA.onStart([this] {
+    Serial.println("OTA update started.");
+    if (_powerOffHandler) {
+      _powerOffHandler();
+    }
+
+    if (_isConnected) {
+      publish(topic("status"), Offline, true);
+    }
+  });
+  ArduinoOTA.onProgress([](unsigned int progress, unsigned int total) {
+    static unsigned int lastPercent = 100;
+    unsigned int percent = total == 0 ? 0 : progress * 100 / total;
+    if (percent / 10 != lastPercent / 10) {
+      lastPercent = percent;
+      Serial.printf("OTA update %u%%.\n", percent);
+    }
+  });
+  ArduinoOTA.onEnd([] {
+    Serial.println("OTA update finished, restarting.");
+  });
+  ArduinoOTA.onError([this](ota_error_t error) {
+    Serial.printf("OTA update failed with error %u.\n", error);
+    if (_isConnected) {
+      publish(topic("status"), Online, true);
+    }
+  });
+  ArduinoOTA.begin();
+  Serial.printf("OTA is ready as '%s'.\n", _deviceId.c_str());
+
+  // The upload itself runs inside handle(), which restarts the device when it succeeds.
+  h4.every(100, [] { ArduinoOTA.handle(); });
 }
 
 void MqttDevice::publishTelemetry(const char* key) {

@@ -52,6 +52,7 @@ void h4setup() {
     publishedStatus = readStatus();
     return publishedStatus;
   });
+  device.enableOta(otaPassword);
   device.begin({ mqttHost, mqttPort, mqttUsername, mqttPassword });
 
   // The power station is polled in its own task, so the status is published from here as soon as it changes.
@@ -116,9 +117,9 @@ String readStatus() {
   doc["connected"] = status.isConnected;
   if (status.model.length() > 0) {
     doc["model"] = status.model;
-    doc["serialNumber"] = status.serialNumber;
-    doc["protocol"] = status.protocolVersion;
-    doc["encrypted"] = status.isEncrypted;
+    // doc["serialNumber"] = status.serialNumber;
+    // doc["protocol"] = status.protocolVersion;
+    // doc["encrypted"] = status.isEncrypted;
   }
 
   if (status.armVersion.length() > 0) {
@@ -131,8 +132,8 @@ String readStatus() {
   setNumber(doc, "dcInputPower", status.dcInputPower);
   setNumber(doc, "acOutputPower", status.acOutputPower);
   setNumber(doc, "dcOutputPower", status.dcOutputPower);
-  setDecimal(doc, "acOutputVoltage", status.acOutputVoltage);
-  setDecimal(doc, "acOutputFrequency", status.acOutputFrequency);
+  // setDecimal(doc, "acOutputVoltage", status.acOutputVoltage);
+  // setDecimal(doc, "acOutputFrequency", status.acOutputFrequency);
   setDecimal(doc, "timeRemaining", status.timeRemaining);
   // The time remaining is until full while charging and until empty while discharging, which the inputs and outputs tell apart.
   if (status.timeRemaining >= 0) {

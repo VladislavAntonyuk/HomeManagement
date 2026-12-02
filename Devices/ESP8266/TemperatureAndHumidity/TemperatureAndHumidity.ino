@@ -6,8 +6,19 @@
 #include "Config.h"
 #include <WifiHelper.h>
 #include <DeviceApi.h>
-
-const char* name = "Temperature And Humidity";
+#define INDOOR
+// The indoor and the outdoor sensor run this sketch, so each gets its own name and MQTT client id:
+// deploy-indoor.ps1 defines INDOOR and deploy-outdoor.ps1 defines OUTDOOR.
+// For an upload from the Arduino IDE, add #define INDOOR or #define OUTDOOR above this line.
+#if defined(INDOOR) && defined(OUTDOOR)
+#error "Define only one of INDOOR and OUTDOOR."
+#elif defined(INDOOR)
+const char* name = "Indoor Temperature And Humidity";
+#elif defined(OUTDOOR)
+const char* name = "Outdoor Temperature And Humidity";
+#else
+#error "Define INDOOR or OUTDOOR, so the indoor and the outdoor sensor do not share an MQTT client id."
+#endif
 
 const DeviceAction actions[] = {
   { "STATUS", "Get", "status" }
@@ -34,6 +45,7 @@ void h4setup() {
   }
 
   device.addTelemetry("status", readStatus);
+  device.enableOta(otaPassword);
   device.begin({ mqttHost, mqttPort, mqttUsername, mqttPassword });
 }
 

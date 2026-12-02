@@ -26,6 +26,7 @@ void h4setup() {
   connectToWifi(ssid, password);
 
   device.addTelemetry("status", readStatus);
+  device.enableOta(otaPassword);
   device.begin({ mqttHost, mqttPort, mqttUsername, mqttPassword });
 
   Serial.println("\n================================================");

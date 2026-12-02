@@ -9,3 +9,6 @@ const uint16_t mqttPort = 1883;
 // Leave empty when the broker does not require a login.
 const char* mqttUsername = "";
 const char* mqttPassword = "";
+
+// Password for firmware uploads over Wi-Fi (OTA) from the Arduino IDE or arduino-cli. Leave empty to disable OTA.
+const char* otaPassword = "";

@@ -74,5 +74,8 @@ The power station accepts only one Bluetooth connection, so close the Bluetti ap
 2. Install the libraries listed in the [ESP8266 README](../ESP8266/README.md): H4, H4Tools, H4AsyncTCP, H4AsyncMQTT, ArduinoJson, `DeviceApi` and `WifiHelper`.
    `DeviceApi` and `WifiHelper` support both the ESP8266 and the ESP32.
 3. Copy `BluettiBridge/Config.h.example` to `BluettiBridge/Config.h` and fill in Wi-Fi, the broker, and optionally the Bluetooth address of the power station.
-4. Select the board, e.g. `ESP32C6 Dev Module` with `Flash Size: 16MB` and `Partition Scheme: 16M Flash (3MB APP/9.9MB FATFS)` and `USB CDC On Boot: Enabled` so the log reaches the Serial Monitor over USB, or `ESP32 Dev Module` with `Huge APP (3MB No OTA/1MB SPIFFS)`, because Wi-Fi and Bluetooth do not fit the default 1.2 MB app partition.
-5. Upload, and the `Bluetti` device appears on the Devices page.
+4. Select the board, e.g. `ESP32C6 Dev Module` with `Flash Size: 16MB` and `Partition Scheme: 16M Flash (3MB APP/9.9MB FATFS)` and `USB CDC On Boot: Enabled` so the log reaches the Serial Monitor over USB, or `ESP32 Dev Module` with `Minimal SPIFFS (1.9MB APP with OTA/190KB SPIFFS)`, because Wi-Fi and Bluetooth (about 1.7 MB) do not fit the default 1.2 MB app partition.
+   Both schemes have two app partitions, which uploads over Wi-Fi need; a `No OTA` scheme cannot take them.
+5. Upload over USB, and the `Bluetti` device appears on the Devices page.
+   With `otaPassword` set in `Config.h`, later uploads can go over Wi-Fi, see [Uploading over Wi-Fi](../ESP8266/README.md#uploading-over-wi-fi-ota).
+   An upload over Wi-Fi also disconnects from the power station, so the readings are back about 2 minutes after the restart.

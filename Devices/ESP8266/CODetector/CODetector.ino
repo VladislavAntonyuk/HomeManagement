@@ -73,6 +73,7 @@ void h4setup() {
 
   device.onCommand(handleCommand);
   device.addTelemetry("status", readStatus);
+  device.enableOta(otaPassword);
   device.begin({ mqttHost, mqttPort, mqttUsername, mqttPassword });
 
   h4.every(1000, [] { processSensorLogic(millis()); });

@@ -16,5 +16,6 @@ MqttDevice device(name, actions, 0);
 void h4setup() {
   connectToWifi(ssid, password);
 
+  device.enableOta(otaPassword);
   device.begin({ mqttHost, mqttPort, mqttUsername, mqttPassword });
 }

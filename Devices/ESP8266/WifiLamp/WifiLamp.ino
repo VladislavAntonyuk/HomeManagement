@@ -42,6 +42,7 @@ void h4setup() {
   device.onCommand(handleCommand);
   device.addTelemetry("lamp", readLampStatus);
   device.onPowerOff(resetPins);
+  device.enableOta(otaPassword);
   device.begin({ mqttHost, mqttPort, mqttUsername, mqttPassword });
 }
 

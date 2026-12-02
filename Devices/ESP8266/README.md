@@ -31,6 +31,7 @@ Install the ESP8266 board in the Arduino IDE: [how to install the ESP8266 board]
 The sketches connect to the MQTT broker of HomeManagement with MQTT v5 and follow the device protocol in [DeviceProtocol.md](../../HomeManagement/DeviceProtocol.md).
 The shared code is in the `DeviceApi` library (`MqttDevice`), which every sketch uses directly.
 There is no HTTP server on the devices.
+The only port a device opens is the ArduinoOTA port for firmware uploads from your computer, see [Uploading over Wi-Fi](#uploading-over-wi-fi-ota); the hub never uses it.
 Each device registers itself on the Devices page as soon as it connects.
 
 ### Libraries
@@ -58,6 +59,51 @@ The H4 scheduler owns `setup()` and `loop()`, so the sketches use `h4setup()` an
 
 Copy `Config.h.example` to `Config.h` in the sketch folder and fill in the Wi-Fi and broker settings.
 The ESP8266 cannot resolve `.local` names, so `mqttHost` is the IP address of the hub.
+Set `otaPassword` to enable uploads over Wi-Fi.
+
+### Uploading over Wi-Fi (OTA)
+
+Every sketch calls `device.enableOta(otaPassword)`, so after the first upload over USB the device accepts new firmware over Wi-Fi with [ArduinoOTA](https://arduino-esp8266.readthedocs.io/en/latest/ota_updates/readme.html#arduino-ide).
+The device announces itself over mDNS with its device id, e.g. `second-floor-door-lamp`, and only accepts an upload with the right `otaPassword`.
+OTA is off when `otaPassword` is empty.
+
+In the Arduino IDE, pick the device under **Tools › Port › Network ports**, upload as usual, and enter the password when asked.
+Your computer must be in the same network as the device, and the firewall must allow the Arduino IDE, because the device connects back to it to download the firmware.
+
+The network ports of the Arduino IDE and arduino-cli are found with mDNS, which often misses ESP8266 devices.
+[`ota-upload.ps1`](../ota-upload.ps1) does not need it: it compiles the sketch and sends it straight to the device, with the password from the sketch's `Config.h`.
+Every device has a `deploy.ps1` in its sketch folder that calls it with the device id, the board and the build options:
+
+```powershell
+.\ESP8266\CODetector\deploy.ps1 -Address 192.168.50.98
+```
+
+The address is the IP address the device shows on the Devices page; without `-Address`, the script asks for it.
+
+| Device | Script | Device id |
+|---|---|---|
+| CO detector | `CODetector\deploy.ps1` | `codetector` |
+| Indoor temperature and humidity | `TemperatureAndHumidity\deploy-indoor.ps1` | `indoor-temperature-and-humidity` |
+| Outdoor temperature and humidity | `TemperatureAndHumidity\deploy-outdoor.ps1` | `outdoor-temperature-and-humidity` |
+| Grid power detector | `PowerDetector\deploy.ps1` | `power-detector` |
+| Second floor door lamp | `WifiLamp\deploy.ps1` | `second-floor-door-lamp` |
+| Chicken door | `Motor\deploy.ps1` | `chickendoor` |
+| Soil moisture | `SoilMoistureSensor\deploy.ps1` | `soilmoisturesensor` |
+| Well water level | `WellWaterLevel\deploy.ps1` | `wellwaterlevel` |
+| Water pump | `WaterPump\deploy.ps1` | `waterpump` |
+| Bluetti bridge (ESP32-C6) | `..\ESP32\BluettiBridge\deploy.ps1` | `bluetti` |
+
+The ESP8266 devices are built for a NodeMCU 1.0 (ESP-12E), which also runs on other ESP-12 boards with 4 MB of flash such as the D1 mini.
+The indoor and outdoor sensors share the `TemperatureAndHumidity` sketch, so each needs its own name and MQTT client id: `deploy-indoor.ps1` defines `INDOOR` and `deploy-outdoor.ps1` defines `OUTDOOR`.
+The sketch does not compile without one of them, so the two sensors can never connect with the same client id.
+For an upload over USB from the Arduino IDE, add `#define INDOOR` or `#define OUTDOOR` at the top of the sketch, and remove it afterwards.
+On the first upload, Windows asks whether `python3.exe` may accept connections: allow it for private networks, otherwise the upload fails with error 2 (connect error) on the device.
+The upload takes from 30 seconds to a few minutes, depending on the Wi-Fi signal.
+
+When an upload starts, the device runs its power-off handler, e.g. switches the pump or the motor off, and reports `offline`.
+After the upload it restarts with the new firmware and connects again; when the upload fails, it reports `online` again and keeps running the old firmware.
+OTA needs flash for two copies of the firmware: a sketch is about 400 KB, so use a board with at least 2 MB of flash, such as a D1 mini or a NodeMCU with 4 MB.
+On an ESP32, use a partition scheme with OTA, see the [ESP32 README](../ESP32/README.md).
 
 ## Sketches
 

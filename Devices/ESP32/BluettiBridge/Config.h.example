@@ -10,6 +10,9 @@ const uint16_t mqttPort = 1883;
 const char* mqttUsername = "";
 const char* mqttPassword = "";
 
+// Password for firmware uploads over Wi-Fi (OTA) from the Arduino IDE or arduino-cli. Leave empty to disable OTA.
+const char* otaPassword = "";
+
 // Bluetooth address of the power station, e.g. "E8:06:90:A9:F3:3A", shown by any Bluetooth scanner app next to its name such as "AP300".
 // Leave empty to connect to the first Bluetti power station found.
 const char* bluettiAddress = "";

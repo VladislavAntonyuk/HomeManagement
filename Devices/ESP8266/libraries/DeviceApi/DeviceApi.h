@@ -54,6 +54,11 @@ public:
 
   void setTelemetryInterval(uint32_t intervalMs);
 
+  // Accepts firmware uploads over Wi-Fi from the Arduino IDE or arduino-cli (ArduinoOTA), with the device id as the
+  // network name. Call before begin(). The password is required, so nobody else on the network can flash the device.
+  // The power-off handler runs before an upload starts, e.g. to switch relays off.
+  void enableOta(const char* password);
+
   // Call from h4setup(). Connects, and reconnects whenever the connection drops.
   void begin(const MqttSettings& settings);
 
@@ -82,11 +87,13 @@ private:
   PowerOffHandler _powerOffHandler;
   std::vector<Telemetry> _telemetry;
   uint32_t _telemetryIntervalMs = 60000;
+  const char* _otaPassword = nullptr;
   bool _isConnected = false;
   unsigned long _bootMillis = 0;
   H4AMC_BinaryData _handledRequests[HandledRequestCount];
   size_t _nextHandledRequest = 0;
 
+  void beginOta();
   void onConnected();
   void publishTwin();
   void publishAllTelemetry();

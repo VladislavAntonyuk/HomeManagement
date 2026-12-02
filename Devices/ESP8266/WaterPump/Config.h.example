@@ -10,6 +10,9 @@ const uint16_t mqttPort = 1883;
 const char* mqttUsername = "";
 const char* mqttPassword = "";
 
+// Password for firmware uploads over Wi-Fi (OTA) from the Arduino IDE or arduino-cli. Leave empty to disable OTA.
+const char* otaPassword = "";
+
 // Relay that switches the pump. Most relay modules switch on when the pin is LOW.
 const int pumpPin = D1;
 const bool relayActiveLow = true;

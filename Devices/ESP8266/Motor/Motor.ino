@@ -133,6 +133,7 @@ void h4setup() {
   device.onCommand(handleCommand);
   device.addTelemetry("status", readStatus);
   device.onPowerOff(stopMotor);
+  device.enableOta(otaPassword);
   device.begin({ mqttHost, mqttPort, mqttUsername, mqttPassword });
 
   h4.every(50, checkMotor);
