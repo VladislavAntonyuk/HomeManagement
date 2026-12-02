@@ -3,6 +3,7 @@ using HomeManagement.Application.DeviceManagement;
 using HomeManagement.Application.Notifications;
 using HomeManagement.Infrastructure.Database;
 using HomeManagement.Infrastructure.Database.Entities;
+using HomeManagement.Shared.Api;
 using Microsoft.EntityFrameworkCore;
 
 namespace HomeManagement.Application.Workflows;
@@ -131,9 +132,10 @@ public partial class WorkflowRunner(
     /// <summary>
     /// Replaces every {Key} in one pass, so a value that itself contains {Other.Key}, e.g. device JSON, is not replaced again.
     /// Unknown placeholders stay as they are.
+    /// A JSON value, e.g. {Trigger.Result} or {LastStep.Message} of a device action, becomes "key: value" lines, as the web UI shows it.
     /// </summary>
     private static string RenderTemplate(string template, IReadOnlyDictionary<string, string?> placeholders)
-        => Placeholder().Replace(template, match => placeholders.TryGetValue(match.Groups[1].Value, out var value) ? value ?? string.Empty : match.Value);
+        => Placeholder().Replace(template, match => placeholders.TryGetValue(match.Groups[1].Value, out var value) ? DisplayFormatter.FormatJson(value ?? string.Empty) : match.Value);
 
     [GeneratedRegex(@"\{([^{}]+)\}")]
     private static partial Regex Placeholder();

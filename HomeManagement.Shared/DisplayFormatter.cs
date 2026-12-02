@@ -65,7 +65,7 @@ public static partial class DisplayFormatter
         return (name, number) switch
         {
             ("UptimeSeconds", { } seconds) => (SharedStrings.MetricUptime, FormatDuration(TimeSpan.FromSeconds(seconds))),
-            ("Rssi", { } rssi) => (SharedStrings.MetricWifiSignal, FormatWifiSignal(rssi)),
+            ("Rssi", { } rssi) => (SharedStrings.MetricWifiSignal, $"{rssi.ToString(CultureInfo.CurrentCulture)} dBm"),
             ("FreeHeap", { } bytes) => (SharedStrings.MetricFreeMemory, FormatBytes((long)bytes)),
             ("Temperature", { } celsius) => (SharedStrings.MetricTemperature, FormatTemperature(celsius)),
             _ => (ToLabel(name), value)
@@ -73,22 +73,21 @@ public static partial class DisplayFormatter
     }
 
     /// <summary>
-    /// Shows the signal as bars, like the Wi-Fi icon of a phone, before the value, e.g. "▂▄▆ -61 dBm".
-    /// 3 bars down to -75 dBm, 2 bars down to -85 dBm, where drops become likely, and 1 bar below.
-    /// ESP boards report 0 or a positive value, e.g. 31, while they are not connected, so those show only the value.
+    /// How many bars of a Wi-Fi icon, 1 to 4 like on a phone, the "Rssi" metric is worth, or null for other metrics.
+    /// 4 bars down to -60 dBm, 3 down to -75 dBm, 2 down to -85 dBm, where drops become likely, and 1 below.
+    /// ESP boards report 0 or a positive value, e.g. 31, while they are not connected, so those get no bars.
     /// </summary>
-    private static string FormatWifiSignal(double rssi)
-    {
-        var value = $"{rssi.ToString(CultureInfo.CurrentCulture)} dBm";
-        var bars = rssi switch
-        {
-            >= 0 => null,
-            >= -75 => "▂▄▆",
-            >= -85 => "▂▄",
-            _ => "▂"
-        };
-        return bars is null ? value : $"{bars} {value}";
-    }
+    public static int? GetWifiSignalBars(DeviceMetricDto metric)
+        => metric.Name == "Rssi" && double.TryParse(metric.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var rssi)
+            ? rssi switch
+            {
+                >= 0 => null,
+                >= -60 => 4,
+                >= -75 => 3,
+                >= -85 => 2,
+                _ => 1
+            }
+            : null;
 
     public static IReadOnlyList<DeviceMetricDto> FormatMetrics(DeviceInfo info)
         => [.. info.Metrics
@@ -104,9 +103,14 @@ public static partial class DisplayFormatter
     /// </summary>
     public static string FormatActionResult(string message)
     {
-        var text = TryFlatten(message) ?? message;
+        var text = FormatJson(message);
         return text.Length > MaxResultLength ? $"{text[..MaxResultLength]}..." : text;
     }
+
+    /// <summary>
+    /// Like <see cref="FormatActionResult"/>, but never shortened, e.g. for a notification that carries a whole daily report.
+    /// </summary>
+    public static string FormatJson(string message) => TryFlatten(message) ?? message;
 
     /// <summary>
     /// Shows the value of a dashboard widget: a single value gets its unit, e.g. "21.5 °C", anything longer is shown as <see cref="FormatActionResult"/>.

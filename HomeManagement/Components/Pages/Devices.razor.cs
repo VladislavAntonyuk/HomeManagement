@@ -98,6 +98,15 @@ public partial class Devices(
         }
     }
 
+    private static string? WifiIcon(DeviceMetricDto metric) => DisplayFormatter.GetWifiSignalBars(metric) switch
+    {
+        4 => Icons.Material.Filled.NetworkWifi,
+        3 => Icons.Material.Filled.NetworkWifi3Bar,
+        2 => Icons.Material.Filled.NetworkWifi2Bar,
+        1 => Icons.Material.Filled.NetworkWifi1Bar,
+        _ => null
+    };
+
     private static string GetStatusCssColor(DevicePresence presence) => presence.Status switch
     {
         DevicePresenceStatus.NotResponding => "var(--mud-palette-warning)",

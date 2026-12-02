@@ -156,3 +156,9 @@
     font-size: 0.875rem;
     overflow-wrap: anywhere;
 }
+
+.device-metric-icon {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+}

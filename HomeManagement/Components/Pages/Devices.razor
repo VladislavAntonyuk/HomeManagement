@@ -134,7 +134,14 @@
                                 {
                                     <div>
                                         <dt>@metric.Label</dt>
-                                        <dd>@metric.DisplayValue</dd>
+                                        @if (WifiIcon(metric) is { } wifiIcon)
+                                        {
+                                            <dd class="device-metric-icon"><MudIcon Icon="@wifiIcon" Size="Size.Small" />@metric.DisplayValue</dd>
+                                        }
+                                        else
+                                        {
+                                            <dd>@metric.DisplayValue</dd>
+                                        }
                                     </div>
                                 }
                                 <div>
