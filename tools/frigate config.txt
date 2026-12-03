@@ -12,6 +12,9 @@ go2rtc:
     garden-zero-2w:
       - ffmpeg:rtmp://192.168.50.151:1935/live/garden-zero-2w?password=PASSWORD_HERE#video=copy#audio=aac#audio=opus
 
+birdseye:
+  enabled: false
+
 detectors:
   rknn:
     type: rknn
@@ -36,16 +39,15 @@ cameras:
       output_args:
         record: preset-record-generic-audio-copy
       inputs:
-        - path: rtsp://127.0.0.1:8554/garden
-          input_args: -avoid_negative_ts make_zero -fflags nobuffer -flags 
-            low_delay
-          roles:
-            - detect
-            - record
+      - path: rtsp://127.0.0.1:8554/garden
+        input_args: -avoid_negative_ts make_zero -fflags nobuffer -flags low_delay
+        roles:
+        - detect
+        - record
 
     objects:
       track:
-        - person
+      - person
 
     snapshots:
       enabled: true
@@ -70,22 +72,30 @@ cameras:
           days: 7
           mode: active_objects
 
+    detect:
+      enabled: true
+      width: 1280
+      height: 720
+
     profiles:
       away:
         record:
           enabled: true
         snapshots:
           enabled: true
+        detect:
+          enabled: true
+        motion:
+          enabled: true
       default:
         record:
           enabled: false
         snapshots:
           enabled: false
-
         detect:
           enabled: false
-    detect:
-      enabled: true
+        motion:
+          enabled: false
   garden-zero-2w:
     enabled: false
     live:
@@ -96,12 +106,11 @@ cameras:
       output_args:
         record: preset-record-generic-audio-copy
       inputs:
-        - path: rtsp://127.0.0.1:8554/garden-zero-2w
-          input_args: -avoid_negative_ts make_zero -fflags nobuffer -flags 
-            low_delay
-          roles:
-            - detect
-            - record
+      - path: rtsp://127.0.0.1:8554/garden-zero-2w
+        input_args: -avoid_negative_ts make_zero -fflags nobuffer -flags low_delay
+        roles:
+        - detect
+        - record
 
     detect:
       enabled: true
@@ -111,7 +120,7 @@ cameras:
 
     objects:
       track:
-        - person
+      - person
 
     snapshots:
       enabled: true

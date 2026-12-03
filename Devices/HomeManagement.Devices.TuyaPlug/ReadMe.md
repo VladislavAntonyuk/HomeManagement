@@ -59,7 +59,7 @@ Run from this folder:
 .\deploy.ps1
 ```
 
-The default target is the hub, `orangepi@home-management.local`, which also runs the broker at `mqtt://localhost:1883`.
+The default target is the hub, `vladislav@home-management.local`, which also runs the broker at `mqtt://localhost:1883`.
 The script publishes the project, replaces the published `appsettings.json` with `appsettings.Development.json` and copies it to `~/Projects/HomeManagement.Devices.TuyaPlug.new`.
 `install.sh` makes the settings readable only by the user, swaps the folders and writes the `home-management-tuya-plug` systemd unit.
 

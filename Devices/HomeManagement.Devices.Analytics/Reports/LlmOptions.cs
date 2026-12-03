@@ -33,7 +33,7 @@ public sealed class LlmOptions
     public string ModelPath { get; set; } = "~/rkllm/model.rkllm";
 
     /// <summary>
-    /// The RKLLM runtime 1.2.3 for <see cref="LlmProvider.Rkllm"/>; setup-llm.sh downloads it.
+    /// The RKLLM runtime 1.3.1 for <see cref="LlmProvider.Rkllm"/>; setup-llm.sh downloads it.
     /// </summary>
     public string RuntimeLibrary { get; set; } = "~/rkllm/librkllmrt.so";
 
@@ -72,14 +72,14 @@ public sealed class LlmOptions
     /// </summary>
     public int TimeoutMinutes { get; set; } = 15;
 
-    public int MaxOutputTokens { get; set; } = 700;
+    public int MaxOutputTokens { get; set; } = 300;
 
-    public float Temperature { get; set; } = 0.6f;
+    public float Temperature { get; set; } = 0.3f;
 
     /// <summary>
-    /// Appended to the prompt. /no_think turns off the thinking of Qwen3 models, which a daily report does not need.
+    /// Appended to the prompt, e.g. /no_think for a Qwen3 model. Qwen3.5 has no such switch; the runtime turns its thinking off.
     /// </summary>
-    public string PromptSuffix { get; set; } = "/no_think";
+    public string PromptSuffix { get; set; } = string.Empty;
 
     /// <summary>
     /// What the model should know about the home, e.g. "Bluetti is a solar battery; the boiler heats water."

@@ -99,6 +99,4 @@ public sealed class FrigateTrackedObject
     public string? Label { get; set; }
 
     public float TopScore { get; set; }
-
-    public bool HasSnapshot { get; set; }
 }

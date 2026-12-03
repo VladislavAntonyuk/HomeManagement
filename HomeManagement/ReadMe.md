@@ -18,52 +18,26 @@ Run from this folder:
 The script:
 
 1. Publishes the hub for `linux-arm64`.
-2. Replaces the published `appsettings.json` with `appsettings.Development.json`.
-3. Copies the output to `~/Projects/HomeManagement.new` on `orangepi@home-management.local`.
-4. Stops the service, swaps the folders and starts the service again.
+2. Replaces the published `appsettings.json` with `appsettings.Development.json`, which holds the hub's secrets and is not committed.
+3. Copies the output to `~/Projects/HomeManagement.new` on the hub, `vladislav@home-management.local` by default; another one is `.\deploy.ps1 -Target user@host`.
+4. Runs `install.sh` there, which writes the `home-management` systemd unit for the user it runs as, swaps the folders and starts the service.
 
+The first deploy on a new system creates the service, so there is nothing to set up by hand.
+The hub needs .NET in `~/.dotnet` or on the `PATH`.
 The database is in `~/.local/share/HomeManagement/home_management.db`, so it is kept between deploys.
 
-## Service setup
-
-Do this once on the Orange Pi.
-
-Create the unit:
+The service runs as the deploying user and listens on port 80 with `CAP_NET_BIND_SERVICE`, not as root:
 
 ```bash
-sudo tee /lib/systemd/system/home-management.service > /dev/null << 'EOF'
-[Unit]
-Description=Home Management
-Requires=media-orangepi-MyPassport.mount
-After=network.target media-orangepi-MyPassport.mount
-
-[Service]
-User=orangepi
-Group=orangepi
-AmbientCapabilities=CAP_NET_BIND_SERVICE
-Type=idle
-WorkingDirectory=/home/orangepi/Projects/HomeManagement/
-ExecStart=/home/orangepi/.dotnet/dotnet /home/orangepi/Projects/HomeManagement/HomeManagement.dll --urls http://+:80
-Restart=on-failure
-
-[Install]
-WantedBy=default.target
-EOF
+systemctl status home-management
+journalctl -u home-management -f
 ```
 
-Enable and start it:
+To run the hub by hand instead, after stopping the service:
 
 ```bash
-sudo systemctl daemon-reload
-sudo systemctl enable home-management.service
-sudo systemctl start home-management.service
-sudo systemctl status home-management.service
-```
-
-To run the hub by hand instead:
-
-```bash
-sudo /home/orangepi/.dotnet/dotnet HomeManagement.dll --urls http://+:80
+cd ~/Projects/HomeManagement
+~/.dotnet/dotnet HomeManagement.dll --urls http://+:5000
 ```
 
 ## Cameras subdomain

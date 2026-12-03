@@ -52,6 +52,7 @@
 		  <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
 		  <CopyToPublishDirectory>Never</CopyToPublishDirectory>
 	  </Content>
+	  <None Update="install.sh" CopyToPublishDirectory="PreserveNewest" />
 	</ItemGroup>
 
 </Project>

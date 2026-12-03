@@ -84,11 +84,20 @@
   <data name="Series_Forecast" xml:space="preserve">
     <value>прогноз на наступні 24 год: {0} ({1}…{2})</value>
   </data>
+  <data name="Series_Higher" xml:space="preserve">
+    <value>вище</value>
+  </data>
+  <data name="Series_Lower" xml:space="preserve">
+    <value>нижче</value>
+  </data>
   <data name="Series_Line" xml:space="preserve">
     <value>{0} › {1}: сер. {2}, мін {3} о {4}, макс {5} о {6}</value>
   </data>
   <data name="Series_Previous" xml:space="preserve">
-    <value>попередні 24 год {0}</value>
+    <value>попередні 24 год {0}, зараз {1}</value>
+  </data>
+  <data name="Series_Same" xml:space="preserve">
+    <value>так само</value>
   </data>
   <data name="Series_Trend" xml:space="preserve">
     <value>тренд {0}/день</value>

@@ -1,6 +1,6 @@
 param(
     # SSH target of the machine that runs the analytics device, by default the hub, which also runs the MQTT broker and has the NPU.
-    [string] $Target = 'orangepi@home-management.local',
+    [string] $Target = 'vladislav@home-management.local',
     [string] $Runtime = 'linux-arm64',
     # Also downloads the RKLLM runtime and the language model into ~/rkllm. Needed once, and to change the model.
     [switch] $Llm

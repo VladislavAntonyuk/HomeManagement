@@ -1,6 +1,6 @@
 param(
     # SSH target of the machine that runs the plug device, by default the hub, which also runs the MQTT broker.
-    [string] $Target = 'orangepi@home-management.local',
+    [string] $Target = 'vladislav@home-management.local',
     [string] $Runtime = 'linux-arm64'
 )
 

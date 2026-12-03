@@ -6,9 +6,9 @@ services:
     ports:
       - "1883:1883"
     volumes:
-      - /home/orangepi/Projects/mosquitto/config:/mosquitto/config
-      - /home/orangepi/Projects/mosquitto/data:/mosquitto/data
-      - /home/orangepi/Projects/mosquitto/log:/mosquitto/log
+      - /home/vladislav/Projects/mosquitto/config:/mosquitto/config
+      - /home/vladislav/Projects/mosquitto/data:/mosquitto/data
+      - /home/vladislav/Projects/mosquitto/log:/mosquitto/log
 
   frigate:
     container_name: frigate
@@ -29,8 +29,8 @@ services:
     volumes:
       - /etc/localtime:/etc/localtime:ro
       - /sys:/sys:ro
-      - /home/orangepi/Projects/frigate/config:/config
-      - /media/orangepi/MyPassport/frigate:/media/frigate
+      - /home/vladislav/Projects/frigate/config:/config
+      - /media/vladislav/MyPassport/frigate:/media/frigate
       - type: tmpfs
         target: /tmp/cache
         tmpfs:

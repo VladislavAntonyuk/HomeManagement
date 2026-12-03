@@ -32,13 +32,15 @@ public static class ReportFormatter
 
         AddSection(lines, Strings.Section_Readings, facts.Series.Select(FormatSeries));
         AddSection(lines, Strings.Section_Events, facts.Events.Select(FormatEvent));
-        AddSection(lines, Strings.Section_States, facts.States.Select(FormatState));
-        AddSection(lines, Strings.Section_Presence, facts.Presence.Select(FormatPresence));
+        AddSection(lines, Strings.Section_States, facts.States.Select(FormatState).OfType<string>());
+        // A device back within a minute, e.g. after a restart, was not really offline.
+        AddSection(lines, Strings.Section_Presence, facts.Presence.Where(x => x.Offline >= TimeSpan.FromMinutes(1)).Select(FormatPresence));
         return lines;
     }
 
     /// <summary>
-    /// The message: the title, the analysis of the model when there is one, and as much of the data as fits.
+    /// The message: the title and the report the model wrote from the facts.
+    /// Without the model, e.g. when it is off or does not answer, as much of the facts as fits, so the day is not lost.
     /// </summary>
     /// <param name="from">Local start of the reported 24 hours.</param>
     /// <param name="to">Local end of the reported 24 hours.</param>
@@ -50,9 +52,10 @@ public static class ReportFormatter
         if (!string.IsNullOrWhiteSpace(analysis))
         {
             builder.AppendLine(analysis.Trim());
-            builder.AppendLine();
+            return builder.ToString().TrimEnd();
         }
-        else if (analysisError is not null)
+
+        if (analysisError is not null)
         {
             builder.AppendLine(string.Format(CultureInfo.CurrentCulture, Strings.Report_NoAi, analysisError));
             builder.AppendLine();
@@ -137,12 +140,16 @@ public static class ReportFormatter
             parts.Insert(0, Strings.Series_Unusual);
         }
 
+        // The direction is written out, because a small model gets comparisons of negative numbers wrong.
         if (series.PreviousAverage is { } previous)
         {
-            parts.Add(string.Format(CultureInfo.CurrentCulture, Strings.Series_Previous, FormatNumber(previous)));
+            var (now, before) = (FormatNumber(series.Average), FormatNumber(previous));
+            var direction = now == before ? Strings.Series_Same : series.Average > previous ? Strings.Series_Higher : Strings.Series_Lower;
+            parts.Add(string.Format(CultureInfo.CurrentCulture, Strings.Series_Previous, before, direction));
         }
 
-        if (series.BaselineAverage is { } baseline)
+        // With fewer earlier days than are needed to call a value unusual, the usual value is just the previous 24 hours again.
+        if (series.BaselineAverage is { } baseline && series.ZScore is not null)
         {
             parts.Add(string.Format(CultureInfo.CurrentCulture, Strings.Series_Baseline, FormatNumber(baseline)));
         }
@@ -208,14 +215,22 @@ public static class ReportFormatter
         return string.Join("; ", parts);
     }
 
-    private static string FormatState(StateFacts state)
-        => string.Format(
-            CultureInfo.CurrentCulture,
-            Strings.State_Line,
-            state.Device,
-            state.Name,
-            state.Changes,
-            string.Join(", ", state.Durations.Select(x => $"{x.Value} {FormatDuration(x.Duration)}")));
+    /// <summary>
+    /// A value held for less than a minute, e.g. a reconnect, would read as "0 min"; a state left with one value only flickered, so it is left out.
+    /// </summary>
+    private static string? FormatState(StateFacts state)
+    {
+        var durations = state.Durations.Where(x => x.Duration >= TimeSpan.FromSeconds(30)).ToList();
+        return durations.Count < 2
+            ? null
+            : string.Format(
+                CultureInfo.CurrentCulture,
+                Strings.State_Line,
+                state.Device,
+                state.Name,
+                state.Changes,
+                string.Join(", ", durations.Select(x => $"{x.Value} {FormatDuration(x.Duration)}")));
+    }
 
     private static string FormatPresence(PresenceFacts presence)
     {

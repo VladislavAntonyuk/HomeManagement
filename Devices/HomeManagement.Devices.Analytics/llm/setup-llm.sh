@@ -5,21 +5,25 @@
 set -euo pipefail
 
 target="$HOME/rkllm"
-runtime_url="https://github.com/airockchip/rknn-llm/raw/release-v1.2.3/rkllm-runtime/Linux/librkllm_api/aarch64/librkllmrt.so"
-# Qwen3-1.7B, w8a8, converted with RKLLM Toolkit 1.2.3 for a 4096-token context; about 2 GB in memory.
-model_repo="${LLM_REPO:-GatekeeperZA/Qwen3-1.7B-RKLLM-v1.2.3}"
-model_file="${LLM_FILE:-Qwen3-1.7B-w8a8-rk3588.rkllm}"
-model_sha256="${LLM_SHA256:-52219492d52ea3ec4a7143770ab1e394fb8c339caceb4002f3c7659da3e735eb}"
+# The structs of RkllmNative.cs match this runtime version; another one needs them checked against its rkllm.h.
+runtime_url="https://github.com/airockchip/rknn-llm/raw/release-v1.3.1/rkllm-runtime/Linux/librkllm_api/aarch64/librkllmrt.so"
+runtime_sha256="f25e9b099db08aaacd0a3ac62b4697d3951d6ae61ae41ea09f6702cfa89eb32c"
+# Qwen3.5-0.8B, w8a8, converted with RKLLM Toolkit 1.3.0, which added Qwen3.5; about 1.3 GB in memory.
+model_repo="${LLM_REPO:-Qengineering/Qwen3.5-0.8B-rk3588}"
+model_file="${LLM_FILE:-qwen3.5-0.8b_w8a8_rk3588.rkllm}"
+model_sha256="${LLM_SHA256:-ba85edac97e8f4ed2cdf0d94a3744b5609385b4706c45677f55cdaeb465ce054}"
 
 echo "Board: $(tr -d '\0' < /proc/device-tree/model 2>/dev/null || echo unknown)"
-# RKLLM 1.2.3 needs the NPU driver 0.9.6 or newer.
+# RKLLM 1.3 needs the NPU driver 0.9.8 or newer.
 echo "NPU driver: $(sudo cat /sys/kernel/debug/rknpu/version 2>/dev/null || echo unknown)"
 free -h
 mkdir -p "$target"
 
-if [ ! -f "$target/librkllmrt.so" ]; then
-    echo "Downloading the RKLLM runtime 1.2.3..."
+# A runtime of another version, e.g. an older install, is replaced.
+if ! echo "$runtime_sha256  $target/librkllmrt.so" | sha256sum -c --status - 2>/dev/null; then
+    echo "Downloading the RKLLM runtime 1.3.1..."
     curl -fL --retry 5 -o "$target/librkllmrt.so.part" "$runtime_url"
+    echo "$runtime_sha256  $target/librkllmrt.so.part" | sha256sum -c -
     mv "$target/librkllmrt.so.part" "$target/librkllmrt.so"
 fi
 

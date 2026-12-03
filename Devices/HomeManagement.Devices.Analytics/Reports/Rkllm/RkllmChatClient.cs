@@ -143,7 +143,7 @@ public sealed class RkllmChatClient(IOptions<LlmOptions> options, DataFolder dat
             param.MaxContextLen = settings.MaxContextLength;
             param.MaxNewTokens = chatOptions?.MaxOutputTokens ?? settings.MaxOutputTokens;
             param.Temperature = chatOptions?.Temperature ?? settings.Temperature;
-            // Qwen3's recommended sampling without thinking.
+            // Qwen's recommended sampling without thinking.
             param.TopK = 20;
             param.TopP = 0.8f;
             param.RepeatPenalty = 1.1f;
@@ -152,7 +152,9 @@ public sealed class RkllmChatClient(IOptions<LlmOptions> options, DataFolder dat
             // Reads the token embeddings from the model file instead of keeping them in memory.
             param.ExtendParam.EmbedFlash = (sbyte)(settings.EmbedFlash ? 1 : 0);
 
-            var status = library.Init(&handle, &param, &OnResult);
+            // The demo of the runtime passes no userdata to rkllm_run, so the state is given both here and to the run.
+            var callback = new RkllmCallback { ResultCallback = &OnResult, ResultUserdata = GCHandle.ToIntPtr(stateHandle) };
+            var status = library.Init(&handle, &param, &callback);
             if (status != 0 || handle == 0)
             {
                 throw new InvalidOperationException($"rkllm_init returned {status} for {modelPath}; the model may need another RKLLM runtime version");

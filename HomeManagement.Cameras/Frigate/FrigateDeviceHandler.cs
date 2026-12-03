@@ -217,15 +217,15 @@ public sealed class FrigateDeviceHandler(
             return;
         }
 
+        // Always the frame of this object with its box. The first message rarely has a saved snapshot yet,
+        // but Frigate serves the best frame of an object it still tracks; the camera's latest frame, read later, usually shows nobody.
         var publicUrl = options.Value.FrigatePublicUrl.TrimEnd('/');
         var detection = new Detection(
             tracked.Id,
             tracked.Camera,
             tracked.Label,
             Math.Round(tracked.TopScore, 2),
-            tracked.HasSnapshot
-                ? $"{publicUrl}/api/events/{tracked.Id}/snapshot.jpg?bbox=1"
-                : $"{publicUrl}/api/{tracked.Camera}/latest.jpg");
+            $"{publicUrl}/api/events/{tracked.Id}/snapshot.jpg?bbox=1");
 
         logger.LogInformation("Frigate detected '{Label}' on camera '{Camera}'.", tracked.Label, tracked.Camera);
         await telemetryPublisher.TryPublishEventAsync(DetectionKey, JsonSerializer.Serialize(detection, JsonSerializerOptions.Web));

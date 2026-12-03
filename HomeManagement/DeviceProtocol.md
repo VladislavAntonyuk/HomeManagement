@@ -125,7 +125,7 @@ The `Frigate` device has these actions, built from the cameras and profiles in t
 | Action | Type | Value or effect |
 |---|---|---|
 | `State` | Get | `{ "available": true, "profile": "away" }`, from `frigate/available` and `frigate/profile/state` |
-| `Detection` | Event | `{ "id", "camera", "label", "score", "snapshotUrl" }` for every new object Frigate tracks, from `frigate/events` |
+| `Detection` | Event | `{ "id", "camera", "label", "score", "snapshotUrl" }` for every new object Frigate tracks, from `frigate/events`; `snapshotUrl` is the object's best frame with its box |
 | `{camera} State` | Get | `{ "enabled": true, "recording": false, "clip": false, "clipEventId": null }`, from `frigate/{camera}/enabled/state`, `frigate/{camera}/recordings/state` and the clips in progress |
 | `Start Recording {camera}`, `Stop Recording {camera}` | Post | `ON` or `OFF` to `frigate/{camera}/recordings/set`: switches recording by the camera's `record` configuration, e.g. continuous or only around detections |
 | `Start Clip {camera}`, `Stop Clip {camera}` | Post | Records on demand: creates a Frigate manual event with the label `manual` (`POST /api/events/{camera}/manual/create`) and ends it (`PUT /api/events/{id}/end`) |

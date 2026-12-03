@@ -75,19 +75,26 @@ public sealed partial class AiReportWriter(IChatClient chatClient, IOptions<LlmO
 
     internal static string BuildInstructions(DateTime from, DateTime to, string? homeDescription)
     {
+        // Short, concrete rules: a model of under a billion parameters follows them better than explanations,
+        // and it invents comparisons, trends and causes unless it is told plainly not to.
         var instructions = $"""
-            You are the analyst of a smart home. The user message lists facts about the 24 hours from {ReportFormatter.FormatTime(from)} to {ReportFormatter.FormatTime(to)},
-            computed from the history of the home's sensors and devices and compared with the same 24 hours of the earlier days.
-            Lines marked with ⚠ are unusual compared with the earlier days. "Forecast" values are the expected values for the next 24 hours.
-            Write a short report for the owner in {Strings.Prompt_Language}, as plain text for a Telegram message:
-            1. The 24 hours in two or three sentences: the main readings, e.g. temperatures, energy and events.
-            2. What was unusual, and a possible reason. Skip this part when nothing was unusual.
-            3. What to expect in the next 24 hours, with numbers from the lines that have a forecast. When no line has a forecast, skip this part: there is not enough history yet.
-            4. One to three practical recommendations, only when a fact clearly calls for an action, e.g. an unusual reading or a device offline for long. Otherwise skip this part.
-            Start right with the summary: the message already has a title with the date, so do not repeat the date or the time.
-            Each fact line is "device › reading: values"; keep each value with its own reading and unit (°C for temperature, % for humidity and battery, W for power, V for voltage).
-            Mention offline devices only when they were offline for a long time.
-            Use only the numbers and devices in the facts; never invent values. Round numbers. Do not use Markdown, tables or headings. At most 1200 characters.
+            You summarize one day of a smart home for its owner, in {Strings.Prompt_Language}.
+            The user message lists facts about the 24 hours from {ReportFormatter.FormatTime(from)} to {ReportFormatter.FormatTime(to)}, one per line, as "device › reading: values".
+
+            Write 3 to 5 short sentences of plain text, in one paragraph. No headings, no lists, no Markdown, no greeting, no closing line.
+            Say only what matters to a person, in this order, and leave out what the facts do not have:
+            - the lowest and highest outdoor and indoor temperature;
+            - the energy in kWh;
+            - every line that starts with ⚠, as it is written;
+            - devices that are "offline the whole time" or "still offline";
+            - the forecast, only if a line contains the word "forecast".
+
+            Rules:
+            - Copy numbers exactly from the facts, with their unit: °C for temperature, % for humidity and battery, kWh for energy.
+            - Never calculate, estimate or compare anything yourself. Say "higher" or "lower" only where a line says "now higher" or "now lower".
+            - Never guess reasons, never give advice, never mention a month, a trend or the next hour.
+            - Do not mention voltage, current, timeRemaining, analog values or devices offline for less than an hour.
+            - The message already has a title with the date, so do not repeat the date.
             """;
 
         return string.IsNullOrWhiteSpace(homeDescription) ? instructions : $"{instructions}\nAbout the home: {homeDescription.Trim()}";
@@ -108,8 +115,12 @@ public sealed partial class AiReportWriter(IChatClient chatClient, IOptions<LlmO
 
         text = MarkdownEmphasis().Replace(text, "$1");
         text = MarkdownHeading().Replace(text, string.Empty);
+        text = MarkdownBullet().Replace(text, string.Empty);
         return text.Trim();
     }
+
+    [GeneratedRegex(@"^[ \t]*[*\-•][ \t]+", RegexOptions.Multiline)]
+    private static partial Regex MarkdownBullet();
 
     [GeneratedRegex(@"<think>.*?</think>", RegexOptions.Singleline | RegexOptions.IgnoreCase)]
     private static partial Regex ThinkBlock();

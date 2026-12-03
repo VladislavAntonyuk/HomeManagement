@@ -70,7 +70,7 @@ The comparison with earlier days, unusual values and the forecast need at least 
 
 - `Analytics:ReportTime`: local time the report of the last 24 hours is written, `08:00` by default, in `Analytics:TimeZoneId`.
 - `Analytics:Culture`: language of the report, `en-US` by default.
-  `uk-UA` works too, but Qwen3-1.7B writes poor Ukrainian, so its analysis is clearer in English.
+  `uk-UA` works too, but small models write poor Ukrainian, so the analysis is clearer in English.
 - `Analytics:BaselineDays`: how many earlier days a day is compared with, 7 by default.
 - `Analytics:RetentionDays`: how long the history is kept, 180 days by default.
 - `Analytics:ExcludedKeys` and `Analytics:ExcludedProperties`: telemetry keys and JSON properties that are not kept.
@@ -84,15 +84,18 @@ The comparison with earlier days, unusual values and the forecast need at least 
 
 The hub board, an Orange Pi 5 Pro, has 4 GB of RAM, and Frigate and the hub use about half of it.
 So the module loads the model only to write a report and releases it right after, a few minutes a day; there is no model server running all day.
-It calls the RKLLM runtime 1.2.3 (`librkllmrt.so`) directly, with the structs of its `rkllm.h`.
+It calls the RKLLM runtime 1.3.1 (`librkllmrt.so`) directly, with the structs of its `rkllm.h`; another runtime version needs them checked, because the structs change between versions.
 
 `llm/setup-llm.sh` downloads into `~/rkllm`:
 
-- the runtime from [airockchip/rknn-llm](https://github.com/airockchip/rknn-llm/tree/release-v1.2.3/rkllm-runtime/Linux/librkllm_api/aarch64);
-- [Qwen3-1.7B for RKLLM 1.2.3](https://huggingface.co/GatekeeperZA/Qwen3-1.7B-RKLLM-v1.2.3), 2.4 GB, checked with its SHA-256, linked as `model.rkllm`.
+- the runtime 1.3.1 from [airockchip/rknn-llm](https://github.com/airockchip/rknn-llm/tree/release-v1.3.1/rkllm-runtime/Linux/librkllm_api/aarch64), checked with its SHA-256, replacing a runtime of another version;
+- [Qwen3.5-0.8B](https://huggingface.co/Qengineering/Qwen3.5-0.8B-rk3588), w8a8, 1.3 GB, checked with its SHA-256, linked as `model.rkllm`.
+
+Qwen3.5 was added in RKLLM 1.3.0, so a model converted for 1.2.x cannot load it, and a file converted for 1.3 does not load with runtime 1.2.x.
+RKLLM 1.3 needs the NPU driver 0.9.8 or newer, which the vendor kernel of Armbian has; `setup-llm.sh` prints the driver version.
 
 After that, no internet is needed.
-The model takes about 2 GB while it is loaded, and its token embeddings are read from the file (`Llm:EmbedFlash`) to save memory.
+The model takes about 1.3 GB while it is loaded, and its token embeddings are read from the file (`Llm:EmbedFlash`) to save memory.
 Before loading it, the module checks that the free memory and swap are larger than the model file plus `Llm:MemoryReserveMb`; otherwise the report has the facts only, so the kernel never has to kill Frigate.
 The chat template is stored in the model, and thinking is off.
 Frigate's detector uses the NPU too; for the few minutes of the report, detection may be a bit slower.
@@ -121,7 +124,7 @@ Later deploys only replace the device:
 .\deploy.ps1
 ```
 
-The default target is the hub, `orangepi@home-management.local`, which also runs the broker at `mqtt://localhost:1883`.
+The default target is the hub, `vladislav@home-management.local`, which also runs the broker at `mqtt://localhost:1883`.
 `install.sh` swaps the folders and writes the `home-management-analytics` systemd unit; the history database is kept.
 
 ```bash

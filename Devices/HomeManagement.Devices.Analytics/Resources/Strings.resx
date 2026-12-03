@@ -84,11 +84,20 @@
   <data name="Series_Forecast" xml:space="preserve">
     <value>forecast for the next 24 h: {0} ({1}…{2})</value>
   </data>
+  <data name="Series_Higher" xml:space="preserve">
+    <value>higher</value>
+  </data>
+  <data name="Series_Lower" xml:space="preserve">
+    <value>lower</value>
+  </data>
   <data name="Series_Line" xml:space="preserve">
     <value>{0} › {1}: avg {2}, min {3} at {4}, max {5} at {6}</value>
   </data>
   <data name="Series_Previous" xml:space="preserve">
-    <value>previous 24 h {0}</value>
+    <value>previous 24 h {0}, now {1}</value>
+  </data>
+  <data name="Series_Same" xml:space="preserve">
+    <value>the same</value>
   </data>
   <data name="Series_Trend" xml:space="preserve">
     <value>trend {0}/day</value>
