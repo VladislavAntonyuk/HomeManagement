@@ -56,18 +56,13 @@ public class TimeTriggerConfiguration : IEntityTypeConfiguration<TimeTrigger>
     public void Configure(EntityTypeBuilder<TimeTrigger> builder)
     {
         builder.Property(x => x.Operator).HasColumnName("Operator");
-        builder.ComplexProperty(x => x.From, from =>
-        {
-            from.Property(x => x.Reference).HasColumnName("FromReference");
-            from.Property(x => x.FixedTime).HasColumnName("FromTime");
-            from.Property(x => x.OffsetMinutes).HasColumnName("FromOffsetMinutes");
-        });
-        builder.ComplexProperty(x => x.To, to =>
-        {
-            to.Property(x => x.Reference).HasColumnName("ToReference");
-            to.Property(x => x.FixedTime).HasColumnName("ToTime");
-            to.Property(x => x.OffsetMinutes).HasColumnName("ToOffsetMinutes");
-        });
+        // EF Core 11 reaches into the TimePoint complex type through the lambda, no ComplexProperty block needed.
+        builder.Property(x => x.From.Reference).HasColumnName("FromReference");
+        builder.Property(x => x.From.FixedTime).HasColumnName("FromTime");
+        builder.Property(x => x.From.OffsetMinutes).HasColumnName("FromOffsetMinutes");
+        builder.Property(x => x.To!.Reference).HasColumnName("ToReference");
+        builder.Property(x => x.To!.FixedTime).HasColumnName("ToTime");
+        builder.Property(x => x.To!.OffsetMinutes).HasColumnName("ToOffsetMinutes");
     }
 }
 

@@ -31,13 +31,19 @@ public static partial class CameraEndpoints
         return api;
     }
 
-    private static async Task<IResult> GetCamerasAsync(FrigateConfigProvider configProvider, ILoggerFactory loggerFactory, CancellationToken token)
+    private static async Task<IResult> GetCamerasAsync(
+        FrigateConfigProvider configProvider,
+        FrigateDeviceHandler device,
+        ILoggerFactory loggerFactory,
+        CancellationToken token)
     {
         try
         {
+            // The configuration is read once per Frigate start, but cameras are enabled and disabled while it runs,
+            // so the live state from MQTT decides. A camera without a reported state yet is listed.
             var config = await configProvider.GetAsync(token);
             List<CameraDto> cameras = [.. config.Cameras
-                .Where(x => x.IsEnabled)
+                .Where(x => device.IsCameraEnabled(x.Name) != false)
                 .Select(x => new CameraDto(x.Name))
                 .OrderBy(x => x.Name, StringComparer.OrdinalIgnoreCase)];
             return TypedResults.Ok(cameras);

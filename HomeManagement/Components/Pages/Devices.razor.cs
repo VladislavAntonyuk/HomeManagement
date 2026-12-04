@@ -34,11 +34,21 @@ public partial class Devices(
     // Actions most devices share come first, so they sit in the same place on every card.
     private static readonly string[] CommonActions = ["info", "restart", "shutdown"];
 
-    private readonly HashSet<int> _expandedDevices = [];
     private readonly HashSet<int> _expandedActions = [];
     private List<Device>? _devices;
-    private string? _search;
     private ITimer? _refreshTimer;
+
+    /// <summary>
+    /// The opened device cards. Kept when the circuit of a hidden tab is paused, so they are still open when the user comes back.
+    /// </summary>
+    [PersistentState]
+    public HashSet<int>? ExpandedDevices { get; set; }
+
+    /// <summary>
+    /// The search text, kept the same way as <see cref="ExpandedDevices"/>.
+    /// </summary>
+    [PersistentState]
+    public string? Search { get; set; }
 
     private DateTimeOffset Now => timeProvider.GetUtcNow();
 
@@ -56,10 +66,10 @@ public partial class Devices(
     private IEnumerable<Device> FilteredDevices()
     {
         var devices = _devices ?? [];
-        var filtered = string.IsNullOrWhiteSpace(_search)
+        var filtered = string.IsNullOrWhiteSpace(Search)
             ? devices
-            : devices.Where(x => x.Name.Contains(_search, StringComparison.OrdinalIgnoreCase)
-                                 || x.DeviceId.Contains(_search, StringComparison.OrdinalIgnoreCase));
+            : devices.Where(x => x.Name.Contains(Search, StringComparison.OrdinalIgnoreCase)
+                                 || x.DeviceId.Contains(Search, StringComparison.OrdinalIgnoreCase));
         return filtered.OrderBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase);
     }
 
@@ -89,6 +99,10 @@ public partial class Devices(
         var index = Array.FindIndex(CommonActions, x => string.Equals(x, action.Trim(), StringComparison.OrdinalIgnoreCase));
         return index >= 0 ? index : CommonActions.Length;
     }
+
+    private bool IsExpanded(Device device) => ExpandedDevices?.Contains(device.Id) == true;
+
+    private void ToggleDetails(Device device) => Toggle(ExpandedDevices ??= [], device);
 
     private static void Toggle(HashSet<int> expanded, Device device)
     {

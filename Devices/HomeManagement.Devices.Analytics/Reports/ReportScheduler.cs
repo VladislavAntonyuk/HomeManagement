@@ -13,6 +13,7 @@ public sealed class ReportScheduler(
     DailyAnalyzer analyzer,
     DeviceTelemetryPublisher telemetryPublisher,
     IOptions<AnalyticsOptions> options,
+    IOptions<LlmOptions> llmOptions,
     TimeProvider timeProvider,
     ILogger<ReportScheduler> logger) : BackgroundService
 {
@@ -51,8 +52,9 @@ public sealed class ReportScheduler(
             _cleanedOn = today;
         }
 
+        // The report is what the model writes, so without the model there is none; the history is still recorded.
         // Right after a start the twins with the device names have not arrived yet, and a report could not be published.
-        if (!telemetryPublisher.IsConnected || timeProvider.GetUtcNow() < _nextAttempt)
+        if (!llmOptions.Value.Enabled || !telemetryPublisher.IsConnected || timeProvider.GetUtcNow() < _nextAttempt)
         {
             return;
         }

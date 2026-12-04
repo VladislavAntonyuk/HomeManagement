@@ -9,7 +9,8 @@ namespace HomeManagement.Devices.TuyaPlug;
 
 /// <summary>
 /// A Tuya smart plug controlled through the Tuya cloud: STATUS reads the outlet, ON and OFF switch it.
-/// The status is JSON like the Wi-Fi lamp's, e.g. {"status":"on"}, and "offline" when the plug is not connected to the Tuya cloud.
+/// The status is JSON like the Wi-Fi lamp's, {"status":"on"} or {"status":"off"}.
+/// The device is online while the plug is connected to the Tuya cloud, not while this agent runs.
 /// </summary>
 public sealed class TuyaPlugHandler(
     TuyaCloudClient client,
@@ -23,7 +24,6 @@ public sealed class TuyaPlugHandler(
 
     private const string On = "on";
     private const string Off = "off";
-    private const string Offline = "offline";
 
     private static readonly IReadOnlyList<DeviceAction> Actions =
     [
@@ -31,6 +31,25 @@ public sealed class TuyaPlugHandler(
         new("OFF", CommandType.Post, OffKey),
         new("STATUS", CommandType.Get, PowerKey)
     ];
+
+    public event Action? AvailabilityChanged;
+
+    // Known after the first read; until then the plug counts as connected, like a device that just came up.
+    public bool IsAvailable
+    {
+        get => Volatile.Read(ref field);
+        private set
+        {
+            if (Volatile.Read(ref field) == value)
+            {
+                return;
+            }
+
+            Volatile.Write(ref field, value);
+            logger.LogInformation("The plug is {State} in the Tuya cloud.", value ? "online" : "offline");
+            AvailabilityChanged?.Invoke();
+        }
+    } = true;
 
     public IReadOnlyList<DeviceAction> GetActions() => Actions;
 
@@ -64,9 +83,11 @@ public sealed class TuyaPlugHandler(
 
         var settings = options.Value;
         var device = await client.GetDeviceAsync(settings.DeviceId, token);
+        IsAvailable = device.Online;
         if (!device.Online)
         {
-            return FormatStatus(Offline);
+            // The cloud keeps the last state of an offline plug, which may be stale, so the last published one stays.
+            return null;
         }
 
         var dataPoint = device.Status?.FirstOrDefault(x => x.Code == settings.SwitchCode)

@@ -46,6 +46,13 @@ public sealed class AnalyticsOptions
     public string[] ExcludedProperties { get; set; } = ["serialNumber", "protocol", "pin"];
 
     /// <summary>
+    /// Readings that are recorded for the history but left out of the report, because they are technical details
+    /// that would only distract the small language model, e.g. the voltage of a solar panel.
+    /// A name matches the end of the last part of a JSON path, e.g. voltage matches solar1.voltage and acOutputVoltage.
+    /// </summary>
+    public string[] ReportExcludedProperties { get; set; } = ["voltage", "current", "timeRemaining"];
+
+    /// <summary>
     /// MQTT client id the module reads the telemetry of all devices with. It must differ from the device id.
     /// </summary>
     public string RecorderClientId { get; set; } = "analytics-module-recorder";

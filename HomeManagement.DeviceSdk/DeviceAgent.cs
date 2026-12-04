@@ -35,6 +35,9 @@ public sealed class DeviceAgent(
     private readonly Channel<bool> _publishTelemetrySignal = Channel.CreateBounded<bool>(
         new BoundedChannelOptions(1) { FullMode = BoundedChannelFullMode.DropWrite, SingleReader = true });
     private readonly SemaphoreSlim _twinLock = new(1, 1);
+
+    // Keeps status messages in order, so the last one published is the current availability.
+    private readonly SemaphoreSlim _statusLock = new(1, 1);
     private readonly string _deviceId = options.Value.GetDeviceId();
 
     public Task OnClientConnectedAsync(MqttClientConfiguration configuration)
@@ -110,6 +113,7 @@ public sealed class DeviceAgent(
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         handler.ActionsChanged += OnActionsChanged;
+        handler.AvailabilityChanged += OnAvailabilityChanged;
         try
         {
             await Task.WhenAll(PublishHeartbeatsAsync(stoppingToken), PublishTelemetryAsync(stoppingToken));
@@ -117,6 +121,7 @@ public sealed class DeviceAgent(
         finally
         {
             handler.ActionsChanged -= OnActionsChanged;
+            handler.AvailabilityChanged -= OnAvailabilityChanged;
         }
     }
 
@@ -127,6 +132,33 @@ public sealed class DeviceAgent(
         if (telemetryPublisher.IsConnected)
         {
             _ = PublishTwinAsync();
+        }
+    }
+
+    private void OnAvailabilityChanged()
+    {
+        if (telemetryPublisher.IsConnected)
+        {
+            _ = PublishStatusAsync();
+        }
+    }
+
+    private async Task PublishStatusAsync()
+    {
+        await _statusLock.WaitAsync();
+        try
+        {
+            var isAvailable = handler.IsAvailable;
+            await PublishAsync(new StringMessage<DeviceStatusPayload>(isAvailable ? DeviceTopics.Online : DeviceTopics.Offline));
+            logger.LogInformation("Published status '{Status}'.", isAvailable ? DeviceTopics.Online : DeviceTopics.Offline);
+        }
+        catch (Exception e)
+        {
+            logger.LogError(e, "Failed to publish the status.");
+        }
+        finally
+        {
+            _statusLock.Release();
         }
     }
 
@@ -176,7 +208,7 @@ public sealed class DeviceAgent(
         {
             await WaitUntilHandlerReadyAsync();
             await PublishTwinAsync();
-            await PublishAsync(new StringMessage<DeviceStatusPayload>(DeviceTopics.Online));
+            await PublishStatusAsync();
             await TryPublishInfoAsync(CancellationToken.None);
             _publishTelemetrySignal.Writer.TryWrite(true);
         }

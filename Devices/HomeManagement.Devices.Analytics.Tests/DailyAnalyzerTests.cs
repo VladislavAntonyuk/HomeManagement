@@ -11,6 +11,7 @@ public class DailyAnalyzerTests
     private static readonly TimeZoneInfo Kyiv = TimeZoneInfo.FindSystemTimeZoneById("Europe/Kyiv");
     private static readonly DateOnly Day = new(2026, 11, 30);
     private static readonly TelemetryFlattener Flattener = new([]);
+    private static readonly HashSet<string> NotExcluded = [];
 
     private static readonly KnownDevice Outdoor = Device("outdoor", "Outdoor", new DeviceAction("STATUS", CommandType.Get, "status"));
     private static readonly KnownDevice Frigate = Device(
@@ -34,13 +35,13 @@ public class DailyAnalyzerTests
         var series = Assert.Single(facts.Series);
         Assert.Equal("Outdoor", series.Device);
         Assert.Equal("temperature", series.Name);
+        Assert.Equal("°C", series.Unit);
         Assert.False(series.IsUnusual);
         Assert.Equal(5, series.Average, 1);
         Assert.Equal(0, series.Min, 1);
         Assert.Equal(new TimeOnly(0, 0), series.MinAt);
         Assert.Equal(new TimeOnly(12, 0), series.MaxAt);
         Assert.Equal(6, series.PreviousAverage!.Value, 1);
-        Assert.Equal(-1, series.TrendPerDay!.Value, 2);
         Assert.Equal(1, series.Coverage, 2);
         Assert.Equal(7, facts.BaselineDays);
 
@@ -76,7 +77,7 @@ public class DailyAnalyzerTests
             .Concat(DayOf(Day, hour => hour < 12 ? 0 : 10).Where(x => x.StartUtc < endUtc))
             .ToList();
 
-        var facts = DailyAnalyzer.Analyze(Input(buckets) with { EndUtc = endUtc }, Flattener);
+        var facts = DailyAnalyzer.Analyze(Input(buckets) with { EndUtc = endUtc }, Flattener, NotExcluded);
 
         Assert.Equal(new DateTime(2026, 11, 29, 10, 0, 0), facts.From);
         Assert.Equal(new DateTime(2026, 11, 30, 10, 0, 0), facts.To);
@@ -100,7 +101,7 @@ public class DailyAnalyzerTests
             // A status without a twin, and a device that was offline when the module first saw it.
             presence: [Presence("frigate", false, start.AddHours(19)), Presence("fridge", false, start.AddHours(19))]);
 
-        var facts = DailyAnalyzer.Analyze(input, Flattener);
+        var facts = DailyAnalyzer.Analyze(input, Flattener, NotExcluded);
 
         Assert.Empty(facts.States);
         Assert.Equal([new PresenceFacts("fridge", TimeSpan.FromHours(5), 0, true)], facts.Presence);
@@ -115,7 +116,7 @@ public class DailyAnalyzerTests
             statesBefore: [State("frigate-module", "cameras/garden.clip", "false", start.AddDays(-1))],
             states: [State("frigate-module", "cameras/garden.clip", "true", start.AddHours(9))]);
 
-        var state = Assert.Single(DailyAnalyzer.Analyze(input, Flattener).States);
+        var state = Assert.Single(DailyAnalyzer.Analyze(input, Flattener, NotExcluded).States);
 
         Assert.Equal("garden State › clip", state.Name);
     }
@@ -136,7 +137,32 @@ public class DailyAnalyzerTests
         var series = Assert.Single(Analyze(buckets).Series);
 
         Assert.Equal(5, series.EnergyKwh!.Value, 3);
+        Assert.Equal("W", series.Unit);
         Assert.Null(series.Forecast);
+    }
+
+    [Fact]
+    public void Analyze_TechnicalAndFlagReadings_AreLeftOutOrMarked()
+    {
+        // A week of history, which is enough for a forecast of a temperature, but not of a power or a flag.
+        var buckets = Enumerable.Range(0, 8)
+            .SelectMany(d => DayOf(Day.AddDays(d - 7), hour => hour is >= 8 and < 18 ? 500 : 0, series: "status.solar1.power", deviceId: "bluetti")
+                .Concat(DayOf(Day.AddDays(d - 7), hour => hour is >= 8 and < 18 ? 40 : 0, series: "status.solar1.voltage", deviceId: "bluetti"))
+                .Concat(DayOf(Day.AddDays(d - 7), hour => hour is >= 8 and < 18 ? 230 : 0, series: "status.acOutputVoltage", deviceId: "bluetti"))
+                .Concat(DayOf(Day.AddDays(d - 7), hour => hour == 14 ? 1 : 0, series: "motion", deviceId: "camera")))
+            .ToList();
+
+        var series = DailyAnalyzer.Analyze(Input(buckets), Flattener, new HashSet<string>(["voltage"], StringComparer.OrdinalIgnoreCase)).Series;
+
+        Assert.Equal(["motion", "solar1.power"], series.Select(x => x.Name).Order());
+        var power = series.Single(x => x.Name == "solar1.power");
+        Assert.False(power.IsFlag);
+        Assert.Null(power.Forecast);
+        var motion = series.Single(x => x.Name == "motion");
+        Assert.True(motion.IsFlag);
+        Assert.Equal(0.04, motion.Average);
+        Assert.Empty(motion.Deviations);
+        Assert.Null(motion.Forecast);
     }
 
     [Fact]
@@ -150,7 +176,7 @@ public class DailyAnalyzerTests
             presenceBefore: [Presence("fridge", true, start.AddDays(-2)), Presence("camera", false, start.AddDays(-3))],
             presence: [Presence("fridge", false, start.AddHours(1)), Presence("fridge", true, start.AddHours(3)), Presence("fridge", false, start.AddHours(22))]);
 
-        var facts = DailyAnalyzer.Analyze(input, Flattener);
+        var facts = DailyAnalyzer.Analyze(input, Flattener, NotExcluded);
 
         var state = Assert.Single(facts.States);
         Assert.Equal(2, state.Changes);
@@ -163,6 +189,33 @@ public class DailyAnalyzerTests
             ],
             facts.Presence);
     }
+
+    [Fact]
+    public void Analyze_RestartsAndReconnects_AreNotReported()
+    {
+        var (start, _) = DailyAnalyzer.DayRange(Day, Kyiv);
+        var input = Input(
+            [],
+            statesBefore: [State("lamp", "lamp.connected", "true", start.AddDays(-1))],
+            // Disconnected for two minutes only.
+            states: [State("lamp", "lamp.connected", "false", start.AddHours(10)), State("lamp", "lamp.connected", "true", start.AddHours(10).AddMinutes(2))],
+            presenceBefore: [Presence("fridge", true, start.AddDays(-1))],
+            // Back after 30 seconds.
+            presence: [Presence("fridge", false, start.AddHours(3)), Presence("fridge", true, start.AddHours(3).AddSeconds(30))]);
+
+        var facts = DailyAnalyzer.Analyze(input, Flattener, NotExcluded);
+
+        Assert.Empty(facts.States);
+        Assert.Empty(facts.Presence);
+    }
+
+    [Theory]
+    [InlineData(12.368867523845578, 12.4)]
+    [InlineData(-6.927109, -6.93)]
+    [InlineData(1202.4, 1202)]
+    [InlineData(-0.001, 0)]
+    public void Round_KeepsThePrecisionOfASensor(double value, double expected)
+        => Assert.Equal(expected, DailyAnalyzer.Round(value));
 
     [Fact]
     public void Analyze_Events_CountsThemAgainstTheRecordingDays()
@@ -178,7 +231,7 @@ public class DailyAnalyzerTests
             Detection(start.AddHours(9), "yard", "person")
         ];
 
-        var facts = DailyAnalyzer.Analyze(Input(buckets, events: events), Flattener);
+        var facts = DailyAnalyzer.Analyze(Input(buckets, events: events), Flattener, NotExcluded);
 
         var detections = Assert.Single(facts.Events);
         Assert.Equal("Frigate", detections.Device);
@@ -199,7 +252,7 @@ public class DailyAnalyzerTests
         Assert.Equal(new DateTime(2026, 10, 24, 21, 0, 0, DateTimeKind.Utc), start);
     }
 
-    private static DailyFacts Analyze(List<NumericBucket> buckets) => DailyAnalyzer.Analyze(Input(buckets), Flattener);
+    private static DailyFacts Analyze(List<NumericBucket> buckets) => DailyAnalyzer.Analyze(Input(buckets), Flattener, NotExcluded);
 
     private static DailyAnalyzer.AnalysisInput Input(
         List<NumericBucket> buckets,

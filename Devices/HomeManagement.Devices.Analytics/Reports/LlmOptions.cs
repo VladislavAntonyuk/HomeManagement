@@ -38,7 +38,7 @@ public sealed class LlmOptions
     public string RuntimeLibrary { get; set; } = "~/rkllm/librkllmrt.so";
 
     /// <summary>
-    /// Tokens of the prompt and the answer together. The facts take about 2000, the answer up to <see cref="MaxOutputTokens"/>.
+    /// Tokens of the prompt and the answer together. The prompt and the key facts take about 1100, all the facts up to about 2000, the answer up to <see cref="MaxOutputTokens"/>.
     /// </summary>
     public int MaxContextLength { get; set; } = 4096;
 
@@ -72,9 +72,37 @@ public sealed class LlmOptions
     /// </summary>
     public int TimeoutMinutes { get; set; } = 15;
 
-    public int MaxOutputTokens { get; set; } = 300;
+    /// <summary>
+    /// The longest answer. English takes about 4.5 characters a token, so 800 tokens stay within the 4096 characters of a Telegram message with its title.
+    /// </summary>
+    public int MaxOutputTokens { get; set; } = 800;
 
+    // The sampling below was chosen for Qwen3.5-0.8B by comparing reports of several days, see the ReadMe.
+
+    /// <summary>
+    /// Has no effect while <see cref="TopK"/> is 1; a temperature of 0 is avoided because the runtimes may not handle it.
+    /// </summary>
     public float Temperature { get; set; } = 0.3f;
+
+    /// <summary>
+    /// 1 always takes the most likely token: the model copies the numbers of the facts most faithfully and attaches them to the right device.
+    /// </summary>
+    public int TopK { get; set; } = 1;
+
+    public float TopP { get; set; } = 1f;
+
+    /// <summary>
+    /// Makes the model avoid every recent token, also the ones of the facts it should copy, so 1 (off) by default.
+    /// </summary>
+    public float RepeatPenalty { get; set; } = 1f;
+
+    /// <summary>
+    /// Makes the model avoid tokens it already wrote, which keeps it from repeating a sentence until the output limit.
+    /// From 1 up it also avoids the numbers it should copy and invents others.
+    /// </summary>
+    public float PresencePenalty { get; set; } = 0.5f;
+
+    public float FrequencyPenalty { get; set; }
 
     /// <summary>
     /// Appended to the prompt, e.g. /no_think for a Qwen3 model. Qwen3.5 has no such switch; the runtime turns its thinking off.

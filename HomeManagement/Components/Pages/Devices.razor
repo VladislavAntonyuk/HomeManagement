@@ -6,7 +6,7 @@
 
 <div class="devices">
     <PageHeader Title="@Strings.Nav_Devices" Subtitle="@Summary()">
-        <MudTextField T="string" @bind-Value="_search" Immediate="true" Placeholder="@Strings.Devices_Search"
+        <MudTextField T="string" @bind-Value="Search" Immediate="true" Placeholder="@Strings.Devices_Search"
                       Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search"
                       Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true" />
         <MudTooltip Text="@Strings.Common_Refresh">
@@ -34,7 +34,7 @@
     else if (FilteredDevices().ToList() is { Count: 0 })
     {
         <div class="devices-empty">
-            <MudText Typo="Typo.body2" Class="mud-text-secondary">@string.Format(Strings.Devices_NoMatch, _search)</MudText>
+            <MudText Typo="Typo.body2" Class="mud-text-secondary">@string.Format(Strings.Devices_NoMatch, Search)</MudText>
         </div>
     }
     else
@@ -44,7 +44,7 @@
             {
                 var overview = deviceService.GetOverview(device);
                 var presence = overview.Presence;
-                var isExpanded = _expandedDevices.Contains(device.Id);
+                var isExpanded = IsExpanded(device);
                 var showAllActions = _expandedActions.Contains(device.Id);
                 var orderedActions = OrderActions(device.Actions);
                 var visibleActions = showAllActions ? orderedActions : orderedActions.Take(CollapsedActionCount);
@@ -109,7 +109,7 @@
                                    StartIcon="@Icons.Material.Filled.Info"
                                    EndIcon="@(isExpanded ? Icons.Material.Filled.ExpandLess : Icons.Material.Filled.ExpandMore)"
                                    aria-expanded="@(isExpanded ? "true" : "false")"
-                                   OnClick="() => Toggle(_expandedDevices, device)">
+                                   OnClick="() => ToggleDetails(device)">
                             @Strings.Devices_Details
                         </MudButton>
                     </div>

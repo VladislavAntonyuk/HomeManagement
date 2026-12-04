@@ -39,6 +39,9 @@ public sealed class DailyAnalyzer(IDbContextFactory<AnalyticsDbContext> dbContex
     private const double MinComparableCoverage = 0.5;
 
     private const int MaxDeviationsPerSeries = 2;
+
+    private static readonly TimeSpan MinStateDuration = TimeSpan.FromMinutes(5);
+    private static readonly TimeSpan MinOfflineDuration = TimeSpan.FromMinutes(1);
     private const int MaxEventValues = 4;
 
     // Holt's double exponential smoothing: how fast the level and the trend follow the latest periods.
@@ -46,6 +49,7 @@ public sealed class DailyAnalyzer(IDbContextFactory<AnalyticsDbContext> dbContex
     private const double TrendSmoothing = 0.3;
 
     private readonly TelemetryFlattener _flattener = new(options.Value.ExcludedProperties);
+    private readonly string[] _reportExcludedProperties = options.Value.ReportExcludedProperties;
 
     public TimeZoneInfo TimeZone { get; } = TimeZoneInfo.FindSystemTimeZoneById(options.Value.TimeZoneId);
 
@@ -108,7 +112,7 @@ public sealed class DailyAnalyzer(IDbContextFactory<AnalyticsDbContext> dbContex
             .ToListAsync(token);
         var devices = await dbContext.KnownDevices.ToListAsync(token);
 
-        return Analyze(new AnalysisInput(endUtc, TimeZone, baselineDays, buckets, statesBefore, states, presenceBefore, presence, events, devices), _flattener);
+        return Analyze(new AnalysisInput(endUtc, TimeZone, baselineDays, buckets, statesBefore, states, presenceBefore, presence, events, devices), _flattener, _reportExcludedProperties);
     }
 
     /// <summary>
@@ -117,7 +121,8 @@ public sealed class DailyAnalyzer(IDbContextFactory<AnalyticsDbContext> dbContex
     public static (DateTime StartUtc, DateTime EndUtc) DayRange(DateOnly date, TimeZoneInfo zone)
         => (MidnightUtc(date, zone), MidnightUtc(date.AddDays(1), zone));
 
-    internal static DailyFacts Analyze(AnalysisInput input, TelemetryFlattener flattener)
+    /// <param name="excludedProperties">Readings left out of the report; see <see cref="AnalyticsOptions.ReportExcludedProperties"/>.</param>
+    internal static DailyFacts Analyze(AnalysisInput input, TelemetryFlattener flattener, IReadOnlyCollection<string> excludedProperties)
     {
         var names = new DeviceNames(input.Devices);
         var startUtc = input.EndUtc - Period;
@@ -126,17 +131,17 @@ public sealed class DailyAnalyzer(IDbContextFactory<AnalyticsDbContext> dbContex
             TimeZoneInfo.ConvertTimeFromUtc(startUtc, input.Zone),
             TimeZoneInfo.ConvertTimeFromUtc(input.EndUtc, input.Zone),
             input.Buckets.Select(x => PeriodIndex(x.StartUtc, input.EndUtc)).Where(x => x > 0).Distinct().Count(),
-            AnalyzeSeries(input, names),
+            AnalyzeSeries(input, names, excludedProperties),
             AnalyzeStates(input, names, startUtc, input.EndUtc),
             AnalyzeEvents(input, names, flattener),
             AnalyzePresence(input, names, startUtc, input.EndUtc));
     }
 
-    private static List<SeriesFacts> AnalyzeSeries(AnalysisInput input, DeviceNames names)
+    private static List<SeriesFacts> AnalyzeSeries(AnalysisInput input, DeviceNames names, IReadOnlyCollection<string> excludedProperties)
     {
         List<SeriesFacts> result = [];
         var expectedBuckets = Period / NumericBucket.Width;
-        foreach (var series in input.Buckets.GroupBy(x => (x.DeviceId, x.Series)))
+        foreach (var series in input.Buckets.Where(x => !IsExcluded(x.Series, excludedProperties)).GroupBy(x => (x.DeviceId, x.Series)))
         {
             // 0 is the reported period, 1 the 24 hours before it, and so on.
             var periods = series
@@ -165,32 +170,33 @@ public sealed class DailyAnalyzer(IDbContextFactory<AnalyticsDbContext> dbContex
                 zScore = (current.Average - baselineAverage.Value) / spread;
             }
 
-            double? trend = sequence.Count >= MinHistoryDays
-                ? Slope(sequence.Select(x => ((double)-x.Key, x.Value.Average)).ToList())
-                : null;
-
+            var unit = Units.Of(series.Key.Series);
+            // A flag, e.g. motion, has no meaningful minimum, maximum or hourly deviation, only the share of the time it was on.
+            var isFlag = series.All(x => x.Min is 0 or 1 && x.Max is 0 or 1);
             var (deviceName, seriesName) = names.Series(series.Key.DeviceId, series.Key.Series);
             result.Add(new SeriesFacts(
                 deviceName,
                 seriesName,
-                current.Average,
-                current.Min,
+                unit,
+                isFlag,
+                Round(current.Average),
+                Round(current.Min),
                 TimeOnly.FromDateTime(current.MinAtLocal),
-                current.Max,
+                Round(current.Max),
                 TimeOnly.FromDateTime(current.MaxAtLocal),
-                Math.Min(1, current.Buckets / expectedBuckets),
-                periods.TryGetValue(1, out var previous) ? previous.Average : null,
-                baselineAverage,
-                zScore,
-                trend,
-                Forecast(sequence.Select(x => x.Value).ToList()),
-                IsPower(series.Key.Series) && current.Average >= 0 ? current.EnergyWh / 1000 : null,
-                FindDeviations(current, history, typicalRange)));
+                Round(Math.Min(1, current.Buckets / expectedBuckets)),
+                periods.TryGetValue(1, out var previous) ? Round(previous.Average) : null,
+                Round(baselineAverage),
+                Round(zScore),
+                unit == Units.Celsius ? Forecast(sequence.Select(x => x.Value).ToList()) : null,
+                unit == Units.Watt && current.Average >= 0 ? Round(current.EnergyWh / 1000) : null,
+                isFlag ? [] : FindDeviations(current, history, typicalRange)));
         }
 
-        // The unusual readings first, so they survive when the report is shortened.
+        // The unusual readings first, so they survive when the report is shortened; then what a person asks first: temperatures and energy.
         return [.. result
             .OrderByDescending(x => x.IsUnusual)
+            .ThenBy(x => x.Unit switch { Units.Celsius => 0, Units.Watt => 1, _ => 2 })
             .ThenByDescending(x => Math.Abs(x.ZScore ?? 0))
             .ThenBy(x => x.Device, StringComparer.CurrentCulture)
             .ThenBy(x => x.Name, StringComparer.CurrentCulture)];
@@ -211,7 +217,7 @@ public sealed class DailyAnalyzer(IDbContextFactory<AnalyticsDbContext> dbContex
             var score = Math.Abs(value - expected) / Spread(StandardDeviation(sameHour), typicalRange, expected);
             if (score >= DeviationScore)
             {
-                deviations.Add((new Deviation(new TimeOnly(hour, 0), value, expected), score));
+                deviations.Add((new Deviation(new TimeOnly(hour, 0), Round(value), Round(expected)), score));
             }
         }
 
@@ -239,9 +245,9 @@ public sealed class DailyAnalyzer(IDbContextFactory<AnalyticsDbContext> dbContex
 
         var average = level + trend;
         return new SeriesForecast(
-            average,
-            average + days.Average(x => x.Min - x.Average),
-            average + days.Average(x => x.Max - x.Average));
+            Round(average),
+            Round(average + days.Average(x => x.Min - x.Average)),
+            Round(average + days.Average(x => x.Max - x.Average)));
     }
 
     private static List<StateFacts> AnalyzeStates(AnalysisInput input, DeviceNames names, DateTime dayStartUtc, DateTime dayEndUtc)
@@ -267,7 +273,10 @@ public sealed class DailyAnalyzer(IDbContextFactory<AnalyticsDbContext> dbContex
 
             // The first value the module sees of a state is not a change, e.g. right after it was installed.
             var changes = series.Count() - (before.ContainsKey(series.Key) ? 0 : 1);
-            if (changes == 0)
+            // A value held for a few minutes in total, e.g. a reconnect or a restart, says nothing;
+            // a state left with one value only flickered.
+            var lasting = durations.Where(x => x.Value >= MinStateDuration).ToList();
+            if (changes == 0 || lasting.Count < 2)
             {
                 continue;
             }
@@ -277,7 +286,7 @@ public sealed class DailyAnalyzer(IDbContextFactory<AnalyticsDbContext> dbContex
                 deviceName,
                 seriesName,
                 changes,
-                [.. durations.Where(x => x.Value > TimeSpan.Zero).OrderByDescending(x => x.Value).Select(x => new StateDuration(x.Key, x.Value))]));
+                [.. lasting.OrderByDescending(x => x.Value).Select(x => new StateDuration(x.Key, x.Value))]));
         }
 
         return [.. result.OrderBy(x => x.Device, StringComparer.CurrentCulture).ThenBy(x => x.Name, StringComparer.CurrentCulture)];
@@ -317,7 +326,7 @@ public sealed class DailyAnalyzer(IDbContextFactory<AnalyticsDbContext> dbContex
                 .Take(MaxEventValues)
                 .ToList();
 
-            result.Add(new EventFacts(names.Device(key.Key.DeviceId), names.Action(key.Key.DeviceId, key.Key.Key), today.Count, baselinePerDay, peakHour, values));
+            result.Add(new EventFacts(names.Device(key.Key.DeviceId), names.Action(key.Key.DeviceId, key.Key.Key), today.Count, Round(baselinePerDay), peakHour, values));
         }
 
         return [.. result.OrderByDescending(x => x.IsUnusual).ThenByDescending(x => x.Count).ThenBy(x => x.Device, StringComparer.CurrentCulture)];
@@ -356,7 +365,8 @@ public sealed class DailyAnalyzer(IDbContextFactory<AnalyticsDbContext> dbContex
                 offline += dayEndUtc - since;
             }
 
-            if (offline > TimeSpan.Zero)
+            // A device back within a minute, e.g. after a restart, was not really offline.
+            if (offline >= MinOfflineDuration)
             {
                 result.Add(new PresenceFacts(names.Device(deviceId), offline, outages, online == false));
             }
@@ -382,8 +392,27 @@ public sealed class DailyAnalyzer(IDbContextFactory<AnalyticsDbContext> dbContex
     /// </summary>
     private static int PeriodIndex(DateTime utc, DateTime endUtc) => (int)((endUtc - utc - TimeSpan.FromTicks(1)) / Period);
 
-    private static bool IsPower(string series)
-        => series[(series.LastIndexOf('.') + 1)..].Contains("power", StringComparison.OrdinalIgnoreCase);
+    /// <summary>
+    /// Whether the last part of a series key ends with an excluded name, e.g. voltage for solar1.voltage and acOutputVoltage.
+    /// </summary>
+    private static bool IsExcluded(string series, IReadOnlyCollection<string> excludedProperties)
+    {
+        var name = Units.LastPart(series);
+        return excludedProperties.Any(x => name.EndsWith(x, StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>
+    /// A value with the precision a sensor has, e.g. 12.4 rather than 12.368867523845578, so the language model copies it as it is.
+    /// </summary>
+    internal static double Round(double value)
+    {
+        var magnitude = Math.Abs(value);
+        var rounded = Math.Round(value, magnitude >= 100 ? 0 : magnitude >= 10 ? 1 : 2);
+        // A small negative value would be -0.
+        return rounded == 0 ? 0 : rounded;
+    }
+
+    private static double? Round(double? value) => value is { } x ? Round(x) : null;
 
     /// <summary>
     /// The typical spread of a reading. A few days of history can spread very little, so it is never smaller than a part of the daily range
@@ -402,14 +431,6 @@ public sealed class DailyAnalyzer(IDbContextFactory<AnalyticsDbContext> dbContex
 
         var mean = list.Average();
         return Math.Sqrt(list.Sum(x => (x - mean) * (x - mean)) / (list.Count - 1));
-    }
-
-    private static double Slope(IReadOnlyList<(double X, double Y)> points)
-    {
-        var meanX = points.Average(x => x.X);
-        var meanY = points.Average(x => x.Y);
-        var denominator = points.Sum(p => (p.X - meanX) * (p.X - meanX));
-        return denominator == 0 ? 0 : points.Sum(p => (p.X - meanX) * (p.Y - meanY)) / denominator;
     }
 
     /// <param name="EndUtc">The end of the reported 24 hours.</param>

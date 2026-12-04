@@ -2,6 +2,8 @@
 
 	<PropertyGroup>
 		<TargetFramework>net11.0</TargetFramework>
+		<!-- .NET 11: async methods are suspended by the runtime instead of compiler state machines -->
+		<Features>$(Features);runtime-async=on</Features>
 		<Nullable>enable</Nullable>
 		<ImplicitUsings>enable</ImplicitUsings>
 		<BlazorDisableThrowNavigationException>true</BlazorDisableThrowNavigationException>
@@ -53,6 +55,7 @@
 		  <CopyToPublishDirectory>Never</CopyToPublishDirectory>
 	  </Content>
 	  <None Update="install.sh" CopyToPublishDirectory="PreserveNewest" />
+	  <None Update="publish-cameras-mdns.sh" CopyToPublishDirectory="PreserveNewest" />
 	</ItemGroup>
 
 </Project>

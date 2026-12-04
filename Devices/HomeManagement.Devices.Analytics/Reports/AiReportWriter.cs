@@ -1,42 +1,37 @@
 using System.Globalization;
-using System.Text.RegularExpressions;
-using HomeManagement.Devices.Analytics.Resources;
+using HomeManagement.Devices.Analytics.Analysis;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Options;
 
 namespace HomeManagement.Devices.Analytics.Reports;
 
 /// <summary>
-/// The analysis of the language model, or why there is none.
+/// The report the language model wrote, or why there is none.
 /// </summary>
 public sealed record AiAnalysis(string? Text, string? Error);
 
 /// <summary>
-/// Asks the local language model to explain the facts of a day and the forecast. It runs offline, e.g. on the NPU of the board.
+/// Gives the local language model the facts of a day, see <see cref="FactsText"/>; its answer is the whole report, as it is.
+/// It runs offline, e.g. on the NPU of the board.
 /// </summary>
-public sealed partial class AiReportWriter(IChatClient chatClient, IOptions<LlmOptions> options, ILogger<AiReportWriter> logger)
+public sealed class AiReportWriter(IChatClient chatClient, IOptions<LlmOptions> options, ILogger<AiReportWriter> logger)
 {
-    /// <summary>
-    /// Small models have a context of a few thousand tokens, and Cyrillic takes about a token for every two or three characters.
-    /// </summary>
-    private const int MaxFactsLength = 5000;
-
     private const int MaxErrorLength = 200;
 
     /// <param name="from">Local start of the reported 24 hours.</param>
     /// <param name="to">Local end of the reported 24 hours.</param>
-    public async Task<AiAnalysis> WriteAsync(DateTime from, DateTime to, IReadOnlyList<string> facts, CancellationToken token)
+    public async Task<AiAnalysis> WriteAsync(DateTime from, DateTime to, KeyFacts facts, CancellationToken token)
     {
         var settings = options.Value;
         if (!settings.Enabled)
         {
-            return new AiAnalysis(null, null);
+            return new AiAnalysis(null, "the model is off");
         }
 
         List<ChatMessage> messages =
         [
-            new(ChatRole.System, BuildInstructions(from, to, settings.HomeDescription)),
-            new(ChatRole.User, $"{ReportFormatter.Join(facts, MaxFactsLength)}\n\n{settings.PromptSuffix}".TrimEnd())
+            new(ChatRole.System, BuildInstructions(from, to, facts, settings.HomeDescription)),
+            new(ChatRole.User, $"{string.Join("\n", facts.Lines.Select(x => $"• {x}"))}\n\n{settings.PromptSuffix}".TrimEnd())
         ];
 
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
@@ -46,10 +41,19 @@ public sealed partial class AiReportWriter(IChatClient chatClient, IOptions<LlmO
             var started = TimeProvider.System.GetTimestamp();
             var response = await chatClient.GetResponseAsync(
                 messages,
-                new ChatOptions { Temperature = settings.Temperature, MaxOutputTokens = settings.MaxOutputTokens },
+                new ChatOptions
+                {
+                    Temperature = settings.Temperature,
+                    TopK = settings.TopK,
+                    TopP = settings.TopP,
+                    PresencePenalty = settings.PresencePenalty,
+                    FrequencyPenalty = settings.FrequencyPenalty,
+                    MaxOutputTokens = settings.MaxOutputTokens
+                },
                 timeout.Token);
 
-            var text = Clean(response.Text);
+            // The answer is the report as the model wrote it.
+            var text = response.Text;
             logger.LogInformation(
                 "The model wrote {Length} characters in {Elapsed}. Tokens: {InputTokens} in, {OutputTokens} out.",
                 text.Length,
@@ -57,7 +61,7 @@ public sealed partial class AiReportWriter(IChatClient chatClient, IOptions<LlmO
                 response.Usage?.InputTokenCount,
                 response.Usage?.OutputTokenCount);
 
-            return text.Length == 0 ? new AiAnalysis(null, "empty answer") : new AiAnalysis(text, null);
+            return string.IsNullOrWhiteSpace(text) ? new AiAnalysis(null, "empty answer") : new AiAnalysis(text, null);
         }
         catch (OperationCanceledException) when (timeout.IsCancellationRequested && !token.IsCancellationRequested)
         {
@@ -67,67 +71,48 @@ public sealed partial class AiReportWriter(IChatClient chatClient, IOptions<LlmO
         catch (Exception e) when (e is not OperationCanceledException)
         {
             logger.LogWarning(e, "The model at {Endpoint} failed.", settings.Endpoint);
-            // The details are in the log; the report only says what went wrong.
             var message = e.Message.ReplaceLineEndings(" ");
             return new AiAnalysis(null, message.Length > MaxErrorLength ? $"{message[..MaxErrorLength]}…" : message);
         }
     }
 
-    internal static string BuildInstructions(DateTime from, DateTime to, string? homeDescription)
+    internal static string BuildInstructions(DateTime from, DateTime to, KeyFacts facts, string? homeDescription)
     {
-        // Short, concrete rules: a model of under a billion parameters follows them better than explanations,
+        // Only what the facts have: a small model asked for something that is not there, e.g. what is unusual on a usual day, makes it up.
+        string?[] topics =
+        [
+            facts.HasUnusual ? "What is unusual (the lines marked unusual), in your own words with its numbers." : null,
+            facts.HasTemperature ? "The lowest and highest temperature of each place, and the forecast if there is one." : null,
+            facts.HasEnergy ? "The energy in kWh." : null,
+            facts.HasOffline ? "The offline devices, by name, in one sentence." : null
+        ];
+        var cover = string.Join("\n", topics.OfType<string>().Select((x, i) => $"{i + 1}. {x}"));
+        if (cover.Length == 0)
+        {
+            cover = "What happened, the most important first.";
+        }
+
+        var culture = CultureInfo.CurrentUICulture;
+        var language = (culture.IsNeutralCulture || culture.Parent == CultureInfo.InvariantCulture ? culture : culture.Parent).EnglishName;
+        var period = $"{from.ToString("dd.MM HH:mm", CultureInfo.InvariantCulture)} to {to.ToString("dd.MM HH:mm", CultureInfo.InvariantCulture)}";
+
+        // Short, concrete rules: a model of about a billion parameters follows them better than explanations,
         // and it invents comparisons, trends and causes unless it is told plainly not to.
         var instructions = $"""
-            You summarize one day of a smart home for its owner, in {Strings.Prompt_Language}.
-            The user message lists facts about the 24 hours from {ReportFormatter.FormatTime(from)} to {ReportFormatter.FormatTime(to)}, one per line, as "device › reading: values".
+            You write a short daily report of a smart home for its owner, in {language}.
+            The user message lists facts about the 24 hours from {period}, one per line, as "device › reading: values".
+            The device name says where a reading is from, e.g. Outdoor or Indoor.
 
-            Write 3 to 5 short sentences of plain text, in one paragraph. No headings, no lists, no Markdown, no greeting, no closing line.
-            Say only what matters to a person, in this order, and leave out what the facts do not have:
-            - the lowest and highest outdoor and indoor temperature;
-            - the energy in kWh;
-            - every line that starts with ⚠, as it is written;
-            - devices that are "offline the whole time" or "still offline";
-            - the forecast, only if a line contains the word "forecast".
+            Write one paragraph of 3 to 5 short sentences of plain text. No headings, lists, Markdown, greeting or closing line.
+            Cover, in this order:
+            {cover}
 
             Rules:
-            - Copy numbers exactly from the facts, with their unit: °C for temperature, % for humidity and battery, kWh for energy.
-            - Never calculate, estimate or compare anything yourself. Say "higher" or "lower" only where a line says "now higher" or "now lower".
-            - Never guess reasons, never give advice, never mention a month, a trend or the next hour.
-            - Do not mention voltage, current, timeRemaining, analog values or devices offline for less than an hour.
-            - The message already has a title with the date, so do not repeat the date.
+            - Copy every number exactly as written, with the unit written next to it, from the line of the device you name.
+            - Never calculate or compare numbers yourself. Say "higher" or "lower" only where a line says so.
+            - Never guess reasons, give advice or add anything that is not in the facts.
             """;
 
         return string.IsNullOrWhiteSpace(homeDescription) ? instructions : $"{instructions}\nAbout the home: {homeDescription.Trim()}";
     }
-
-    /// <summary>
-    /// Removes the reasoning of a thinking model and the Markdown a model may add anyway.
-    /// </summary>
-    internal static string Clean(string text)
-    {
-        text = ThinkBlock().Replace(text, string.Empty);
-        // A reasoning block cut by the output limit has no end tag.
-        var unclosed = text.IndexOf("<think>", StringComparison.OrdinalIgnoreCase);
-        if (unclosed >= 0)
-        {
-            text = text[..unclosed];
-        }
-
-        text = MarkdownEmphasis().Replace(text, "$1");
-        text = MarkdownHeading().Replace(text, string.Empty);
-        text = MarkdownBullet().Replace(text, string.Empty);
-        return text.Trim();
-    }
-
-    [GeneratedRegex(@"^[ \t]*[*\-•][ \t]+", RegexOptions.Multiline)]
-    private static partial Regex MarkdownBullet();
-
-    [GeneratedRegex(@"<think>.*?</think>", RegexOptions.Singleline | RegexOptions.IgnoreCase)]
-    private static partial Regex ThinkBlock();
-
-    [GeneratedRegex(@"\*\*(.+?)\*\*")]
-    private static partial Regex MarkdownEmphasis();
-
-    [GeneratedRegex(@"^#{1,6}\s*", RegexOptions.Multiline)]
-    private static partial Regex MarkdownHeading();
 }

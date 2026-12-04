@@ -14,10 +14,7 @@ public sealed record FrigateConfig(IReadOnlyList<FrigateCamera> Cameras, IReadOn
         var streamPaths = FrigateCameraStreams.GetRtmpStreamPaths(config, rtmpPort);
         List<FrigateCamera> cameras = config.TryGetProperty("cameras", out var camerasElement) && camerasElement.ValueKind == JsonValueKind.Object
             ? [.. camerasElement.EnumerateObject()
-                .Select(x => new FrigateCamera(
-                    x.Name,
-                    !x.Value.TryGetProperty("enabled", out var enabled) || enabled.ValueKind != JsonValueKind.False,
-                    streamPaths.GetValueOrDefault(x.Name) ?? []))
+                .Select(x => new FrigateCamera(x.Name, streamPaths.GetValueOrDefault(x.Name) ?? []))
                 .OrderBy(x => x.Name, StringComparer.Ordinal)]
             : [];
 
@@ -51,5 +48,9 @@ public sealed record FrigateConfig(IReadOnlyList<FrigateCamera> Cameras, IReadOn
 /// </summary>
 public sealed record FrigateConfigLoaded(FrigateConfig Config);
 
+/// <summary>
+/// A camera of the Frigate configuration. Whether it is enabled is not kept here: <see cref="FrigateStreamSync"/> switches it while Frigate runs,
+/// so <see cref="FrigateDeviceHandler.IsCameraEnabled"/> has the current value.
+/// </summary>
 /// <param name="RtmpStreamPaths">The streams of this server the camera reads, directly or through go2rtc.</param>
-public sealed record FrigateCamera(string Name, bool IsEnabled, IReadOnlySet<string> RtmpStreamPaths);
+public sealed record FrigateCamera(string Name, IReadOnlySet<string> RtmpStreamPaths);

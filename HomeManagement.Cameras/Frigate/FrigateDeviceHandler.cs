@@ -126,6 +126,11 @@ public sealed class FrigateDeviceHandler(
     public Task WaitUntilReadyAsync(CancellationToken token) => _ready.Task.WaitAsync(token);
 
     /// <summary>
+    /// Whether Frigate last reported the camera as enabled, or null when it has not reported it yet.
+    /// </summary>
+    public bool? IsCameraEnabled(string camera) => _cameraStates.TryGetValue(camera, out var state) ? state.Enabled : null;
+
+    /// <summary>
     /// The host people open Frigate at. The module runs in the hub, so the machine's own address would be the hub's, and Frigate's stats carry none.
     /// </summary>
     public string? GetAddress()

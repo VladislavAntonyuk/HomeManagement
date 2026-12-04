@@ -143,10 +143,11 @@ public sealed class RkllmChatClient(IOptions<LlmOptions> options, DataFolder dat
             param.MaxContextLen = settings.MaxContextLength;
             param.MaxNewTokens = chatOptions?.MaxOutputTokens ?? settings.MaxOutputTokens;
             param.Temperature = chatOptions?.Temperature ?? settings.Temperature;
-            // Qwen's recommended sampling without thinking.
-            param.TopK = 20;
-            param.TopP = 0.8f;
-            param.RepeatPenalty = 1.1f;
+            param.TopK = chatOptions?.TopK ?? settings.TopK;
+            param.TopP = chatOptions?.TopP ?? settings.TopP;
+            param.RepeatPenalty = settings.RepeatPenalty;
+            param.PresencePenalty = chatOptions?.PresencePenalty ?? settings.PresencePenalty;
+            param.FrequencyPenalty = chatOptions?.FrequencyPenalty ?? settings.FrequencyPenalty;
             param.SkipSpecialToken = 1;
             param.IsAsync = 0;
             // Reads the token embeddings from the model file instead of keeping them in memory.

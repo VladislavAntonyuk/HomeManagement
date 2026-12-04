@@ -7,8 +7,8 @@ The module never sends anything anywhere: it only offers values, and workflows d
 
 | Action | Type | Key | Value |
 | --- | --- | --- | --- |
-| Report | Get | `report` | The latest report as text, e.g. `📊 Home report, 30.11 08:00 – 01.12 08:00…` |
-| STATUS | Get | `status` | `{"generating":false,"lastReportEndUtc":"2026-12-01T06:00:00Z","lastReportAiWritten":true,"model":"~/rkllm/model.rkllm","lastAiResult":"ok"}` |
+| Report | Get | `report` | The latest report, the text the model wrote |
+| STATUS | Get | `status` | `{"generating":false,"lastReportEndUtc":"2026-12-01T06:00:00Z","model":"~/rkllm/model.rkllm","lastAiResult":"ok"}` |
 | History | Get | `history` | `{"fromUtc":"…","toUtc":"…","resolutionSeconds":3600,"readings":[{"deviceId":"fridge","device":"Fridge","reading":"temperature","name":"Temperature","average":4.2,"min":3.6,"max":9.1,"points":[…]}]}` |
 
 ## How it works
@@ -21,28 +21,27 @@ The module never sends anything anywhere: it only offers values, and workflows d
    Readings are written to SQLite once a minute, in `~/.local/share/HomeManagement.Analytics/analytics.db`, and kept for 180 days.
 3. Every day at `Analytics:ReportTime`, 08:00 by default, the module computes the facts of the last 24 hours: average, minimum and maximum of each reading, the energy of power readings, how the 24 hours compare with the same 24 hours of the 7 days before, hours far from the usual, events, state durations and offline devices.
    Earlier periods with less than half the data of the reported one, e.g. the one the module was installed in, are left out of the comparison.
-   It forecasts the next 24 hours with Holt's linear trend method.
+   It forecasts the next 24 hours of temperatures with Holt's linear trend method; power and motion follow the sun and the people, so they get no forecast.
    The numbers are computed in code, because a small model gets arithmetic wrong.
    After a start that missed the report time, the missed report is written right away.
-4. The model explains the facts in a few sentences and gives recommendations.
-   When it is off or does not answer, the report has the facts and says why there is no analysis.
-5. The report becomes the value of the Report action.
+4. The model gets the key facts as lines of text (`FactsText`): what is unusual, temperatures with the forecast, energy and offline devices, in that order.
+   Every number has its unit and every value its label, e.g. `highest 98.8%`, because a small model takes a bare number for whatever it is asked about; given raw JSON, it read the outdoor humidity of 98.8 as a temperature of 98.8 °C.
+   A model of about a billion parameters retells its input from top to bottom rather than choosing from it, so it gets only what the report should tell, and its instructions ask only for the kinds of facts the day has.
+   The lines are in English, which small models read best; the model writes in the language of `Analytics:Culture`.
+   The facts are rounded to the precision of a sensor; technical readings (`Analytics:ReportExcludedProperties`), states that lasted less than 5 minutes and devices offline for less than a minute are left out.
+5. The model's answer is the report as it is written: no title, no units or facts are added, and nothing is parsed, cleaned or shortened.
+   When the model is off there is no report; the history is still recorded.
+   When it fails, e.g. it does not answer in time, there is no report either: STATUS has the error in `lastAiResult`, and the module tries again in 15 minutes.
+6. The report becomes the value of the Report action.
 
-A report looks like this:
+The facts the model gets look like this:
 
 ```text
-📊 Home report, 30.11 08:00 – 01.12 08:00
-
-The fridge warmed up to 9 °C at 14:00, much more than usual; check its door. Outside it was -2 °C on average and it gets colder by about 0.5 °C a day.
-
-📋 Data
-Readings:
-• ⚠ unusual; Fridge › temperature: avg 4.31, min 3.65 at 15:30, max 9.05 at 14:00; previous 24 h 4.01; usual 4; at 14:00 9 instead of ~4; forecast for the next 24 h: 4.21 (3.82…5.1)
-• Bluetti › solar1.power: avg 181, min 0 at 08:00, max 570 at 12:00; usual 95.5; trend +11.4/day; energy 2.9 kWh; forecast for the next 24 h: 167 (60.3…525)
-Events:
-• ⚠ unusual; Frigate › Detection: 25; usually 5.29/day; most at 22:00; camera=garden ×25, label=person ×15, label=cat ×10
-Offline devices:
-• LiveCamera: offline the whole time
+• ⚠ unusual; Frigate › Detection: 28 times; usually 0 a day; most at 14:00; camera=garden ×28, label=person ×28
+• Indoor Temperature And Humidity › temperature: lowest 9.99 °C at 14:35, highest 14 °C at 06:00, average 12.4 °C; lower than the previous 24 h (12.8 °C)
+• Outdoor Temperature And Humidity › temperature: lowest -6.93 °C at 08:05, highest -2.1 °C at 14:25, average -3.41 °C; higher than the previous 24 h (-6.17 °C); forecast for the next 24 h: from -3.32 °C to 2.6 °C, average -0.28 °C
+• Bluetti › acOutputPower: lowest 0 W at 16:15, highest 1202 W at 07:45, average 80.5 W; lower than the previous 24 h (164 W); energy 1.57 kWh
+• Fridge: offline the whole time
 ```
 
 ## History for AI agents
@@ -59,7 +58,7 @@ A workflow on the hub sends the report, like any other device value:
 
 - Trigger: **Time of day**, after 08:05, a few minutes after `Analytics:ReportTime`, because the model takes about a minute.
 - Step 1: **Run device action** **Analytics › Report**, which returns the latest report.
-- Step 2: **Notify** with the message `{LastStep.Message}`.
+- Step 2: **Notify** with the message `{LastStep.Message}`; the report has no title or date unless the model writes one, so add them to the message if wanted.
 
 The first report comes the morning after the module was installed.
 The comparison with earlier days, unusual values and the forecast need at least 3 days.
@@ -69,16 +68,32 @@ The comparison with earlier days, unusual values and the forecast need at least 
 `appsettings.json`, or `appsettings.Development.json`, which is not committed and which `deploy.ps1` deploys instead when it exists:
 
 - `Analytics:ReportTime`: local time the report of the last 24 hours is written, `08:00` by default, in `Analytics:TimeZoneId`.
-- `Analytics:Culture`: language of the report, `en-US` by default.
+- `Analytics:Culture`: language the model is asked to write in, `en-US` by default.
   `uk-UA` works too, but small models write poor Ukrainian, so the analysis is clearer in English.
 - `Analytics:BaselineDays`: how many earlier days a day is compared with, 7 by default.
 - `Analytics:RetentionDays`: how long the history is kept, 180 days by default.
 - `Analytics:ExcludedKeys` and `Analytics:ExcludedProperties`: telemetry keys and JSON properties that are not kept.
+- `Analytics:ReportExcludedProperties`: readings that are kept for the history but left out of the report, `voltage`, `current` and `timeRemaining` by default; a name matches the end of the last part of a JSON path, so `voltage` also leaves out `acOutputVoltage`.
 - `Llm:Provider`: `Rkllm`, the model on the NPU, or `OpenAI`, any OpenAI-compatible server at `Llm:Endpoint` with `Llm:Model`, e.g. Ollama on a PC for a test.
 - `Llm:ModelPath` and `Llm:RuntimeLibrary`: `~/rkllm/model.rkllm` and `~/rkllm/librkllmrt.so`, which `llm/setup-llm.sh` downloads.
 - `Llm:MemoryReserveMb`: memory left for the rest of the board while the model is loaded, 300 MB by default.
 - `Llm:HomeDescription`: what the model should know about the home, e.g. `Bluetti is a solar battery; the boiler heats water`.
-- `Llm:Enabled`: `false` sends the facts only.
+- `Llm:Enabled`: `false` writes no reports and only records the history.
+- `Llm:MaxOutputTokens`: the longest answer, 800 tokens, about the 4096 characters of a Telegram message.
+- `Llm:TopK`, `Llm:TopP`, `Llm:Temperature`, `Llm:RepeatPenalty`, `Llm:PresencePenalty`, `Llm:FrequencyPenalty`: the sampling, see below.
+
+### Sampling
+
+The defaults were chosen for Qwen3.5-0.8B in December 2026 by writing 36 reports per setting from the facts of three days with llama.cpp and checking each one for invented numbers, numbers of another device or place, repeated sentences and how many key facts it mentions.
+That was measured with the key facts as text lines, the input the model gets now:
+
+- `TopK` 1, i.e. always the most likely token, copies the numbers most faithfully and attaches them to the right device.
+- `PresencePenalty` 0.5 keeps it from repeating a sentence until the output limit; without it about one report in five did.
+- `RepeatPenalty` and a `PresencePenalty` of 1 or more also make the model avoid the numbers it should copy, so it invents others; the earlier `RepeatPenalty` 1.1 did that.
+- A higher temperature with Qwen's recommended `PresencePenalty` 1.5 invented numbers in most reports.
+
+About three reports in four had no mistake the check finds; the rest mostly add numbers up or attach a value to the wrong reading, which is the limit of a model this size.
+LFM2.5-1.2B Instruct and Thinking and DeepSeek-R1-Distill-Qwen-1.5B did worse: they invent more numbers, the thinking models take minutes on the NPU and need far more tokens, and DeepSeek writes Markdown lists.
 
 ## Language model on the NPU
 
@@ -96,7 +111,7 @@ RKLLM 1.3 needs the NPU driver 0.9.8 or newer, which the vendor kernel of Armbia
 
 After that, no internet is needed.
 The model takes about 1.3 GB while it is loaded, and its token embeddings are read from the file (`Llm:EmbedFlash`) to save memory.
-Before loading it, the module checks that the free memory and swap are larger than the model file plus `Llm:MemoryReserveMb`; otherwise the report has the facts only, so the kernel never has to kill Frigate.
+Before loading it, the module checks that the free memory and swap are larger than the model file plus `Llm:MemoryReserveMb`; otherwise it writes no report and tries again in 15 minutes, so the kernel never has to kill Frigate.
 The chat template is stored in the model, and thinking is off.
 Frigate's detector uses the NPU too; for the few minutes of the report, detection may be a bit slower.
 

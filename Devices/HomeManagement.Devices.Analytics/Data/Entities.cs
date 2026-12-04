@@ -110,12 +110,10 @@ public sealed class DailyReport
     /// </summary>
     public DateTime EndUtc { get; set; }
 
-    public required string Text { get; set; }
-
     /// <summary>
-    /// Whether the language model wrote the analysis, or the report has the facts only.
+    /// The report as the language model wrote it.
     /// </summary>
-    public bool IsAiWritten { get; set; }
+    public required string Text { get; set; }
 
     public DateTime CreatedUtc { get; set; }
 }

@@ -78,7 +78,7 @@ public sealed class FrigateStreamSync(
             var config = await configProvider.GetAsync();
             await using var scope = serviceScopeFactory.CreateAsyncScope();
             var publisher = scope.ServiceProvider.GetRequiredService<IPublisher>();
-            foreach (var (camera, _, streamPaths) in config.Cameras)
+            foreach (var (camera, streamPaths) in config.Cameras)
             {
                 if (streamPaths.Count == 0)
                 {

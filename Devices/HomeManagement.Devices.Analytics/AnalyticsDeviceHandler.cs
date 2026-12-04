@@ -56,7 +56,6 @@ public sealed class AnalyticsDeviceHandler(ReportService reports, HistoryReader 
                     {
                         Generating = reports.IsGenerating,
                         LastReportEndUtc = latest?.EndUtc,
-                        LastReportAiWritten = latest?.IsAiWritten,
                         Model = llmOptions.Value switch
                         {
                             { Enabled: false } => null,

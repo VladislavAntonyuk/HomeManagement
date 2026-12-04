@@ -17,6 +17,23 @@ public interface IDeviceHandler
     }
 
     /// <summary>
+    /// Raised when <see cref="IsAvailable"/> changes, so the status is published again. Devices that run their own agent do not implement it.
+    /// </summary>
+    event Action? AvailabilityChanged
+    {
+        add { }
+        remove { }
+    }
+
+    /// <summary>
+    /// Whether the hardware of the device can be reached, published as its online or offline status while the agent is connected.
+    /// A device that runs its own agent is always available: it is offline when the agent disconnects.
+    /// A device that bridges to hardware elsewhere, e.g. through a cloud, returns whether that hardware is connected,
+    /// because the agent stays connected when the hardware loses power.
+    /// </summary>
+    bool IsAvailable => true;
+
+    /// <summary>
     /// Actions of the device.
     /// </summary>
     IReadOnlyList<DeviceAction> GetActions();

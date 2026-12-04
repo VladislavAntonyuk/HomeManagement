@@ -22,14 +22,18 @@ public sealed record DailyFacts(
 /// <summary>
 /// A numeric reading, e.g. a temperature or a power.
 /// </summary>
+/// <param name="Unit">The unit of the values, e.g. °C; empty when unknown. See <see cref="Units"/>.</param>
+/// <param name="IsFlag">The reading is only ever 0 or 1, e.g. motion; its average is the share of the time it was 1.</param>
 /// <param name="Coverage">Share of the 24 hours the reading was received in, from 0 to 1.</param>
 /// <param name="PreviousAverage">The average of the 24 hours before.</param>
 /// <param name="ZScore">How unusual the average is compared with the earlier periods, in their typical spread; null without enough history.</param>
-/// <param name="TrendPerDay">Change of the average per day over the baseline; null without enough history.</param>
+/// <param name="Forecast">Only for temperatures: the average of a week says little about tomorrow's power or motion, which follow the sun and the people.</param>
 /// <param name="EnergyKwh">Energy of a power reading in watts over the covered part of the 24 hours.</param>
 public sealed record SeriesFacts(
     string Device,
     string Name,
+    string Unit,
+    bool IsFlag,
     double Average,
     double Min,
     TimeOnly MinAt,
@@ -39,7 +43,6 @@ public sealed record SeriesFacts(
     double? PreviousAverage,
     double? BaselineAverage,
     double? ZScore,
-    double? TrendPerDay,
     SeriesForecast? Forecast,
     double? EnergyKwh,
     IReadOnlyList<Deviation> Deviations)
@@ -85,3 +88,8 @@ public sealed record EventValueCount(string Property, string Value, int Count);
 /// A device that was offline for a part of the day.
 /// </summary>
 public sealed record PresenceFacts(string Device, TimeSpan Offline, int Outages, bool OfflineAtEnd);
+
+/// <summary>
+/// The lines the language model writes the report from, and which kinds of them there are, so its instructions ask only for what is there.
+/// </summary>
+public sealed record KeyFacts(IReadOnlyList<string> Lines, bool HasUnusual, bool HasTemperature, bool HasEnergy, bool HasOffline);

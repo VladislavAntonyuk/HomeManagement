@@ -8,11 +8,15 @@ It has no HTTP endpoints.
 | --- | --- | --- | --- |
 | ON | Post | `power/on` | `{"status":"on"}` |
 | OFF | Post | `power/off` | `{"status":"off"}` |
-| STATUS | Get | `power` | `{"status":"on"}`, `{"status":"off"}` or `{"status":"offline"}` |
+| STATUS | Get | `power` | `{"status":"on"}` or `{"status":"off"}` |
 
 STATUS is read every `TelemetryIntervalSeconds` (120 by default).
 ON and OFF publish the new status right away.
 Switching the plug with its button or in the Tuya app shows up at the next read.
+
+The device is online while the plug is connected to the Tuya cloud, not while this agent runs.
+Each read also checks that connection, so a plug that loses power shows as offline within one interval, and as online again at the first read after it reconnects.
+While it is offline, STATUS keeps the last value it had.
 
 ## Tuya Cloud project
 

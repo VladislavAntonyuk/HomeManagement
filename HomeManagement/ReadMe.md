@@ -47,56 +47,15 @@ The `cameras.home-management.local` subdomain is not, so each kind of client nee
 
 ### On the Orange Pi
 
-Publish `cameras.home-management.local` over mDNS with the hub's LAN address.
+Nothing to do by hand: every deploy runs `install.sh`, which installs `avahi-utils` when it is missing and writes the `avahi-cameras` systemd service.
+The service runs [publish-cameras-mdns.sh](publish-cameras-mdns.sh), which publishes `cameras.home-management.local` over mDNS with the hub's LAN address.
+So a reinstalled board gets the record back with its first deploy.
 
 > [!IMPORTANT]
-> Do not take the address from `hostname -I`.
-> When Frigate runs in Docker, its first address is the Docker bridge `172.17.0.1`, and iOS and Linux clients get an address they cannot reach.
+> The script takes the address from the default route, not from `hostname -I`.
+> When Frigate runs in Docker, the first address there is the Docker bridge `172.17.0.1`, and iOS and Linux clients get an address they cannot reach.
 
-The script below publishes the address of the default route.
-It exits when that address changes, and systemd starts it again with the new one.
-
-```bash
-sudo apt update && sudo apt install -y avahi-utils
-
-sudo tee /usr/local/bin/publish-cameras-mdns.sh > /dev/null << 'EOF'
-#!/bin/bash
-name=cameras.home-management.local
-lan_ip() { ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p'; }
-ip=$(lan_ip)
-until [ -n "$ip" ]; do sleep 2; ip=$(lan_ip); done
-avahi-publish-address -R "$name" "$ip" &
-pid=$!
-trap 'kill $pid 2>/dev/null' EXIT
-while kill -0 "$pid" 2>/dev/null; do
-  sleep 30
-  [ "$(lan_ip)" = "$ip" ] || exit 0
-done
-exit 1
-EOF
-sudo chmod +x /usr/local/bin/publish-cameras-mdns.sh
-
-sudo tee /etc/systemd/system/avahi-cameras.service > /dev/null << 'EOF'
-[Unit]
-Description=Publish cameras.home-management.local mDNS record
-After=avahi-daemon.service network-online.target
-Wants=network-online.target
-Requires=avahi-daemon.service
-
-[Service]
-Type=simple
-ExecStart=/usr/local/bin/publish-cameras-mdns.sh
-Restart=always
-RestartSec=3
-
-[Install]
-WantedBy=multi-user.target
-EOF
-
-sudo systemctl daemon-reload
-sudo systemctl restart avahi-cameras.service
-sudo systemctl enable avahi-cameras.service
-```
+The script exits when the address changes, and systemd starts it again with the new one.
 
 Check it.
 The address must be the hub's LAN address, not `172.17.0.1`:

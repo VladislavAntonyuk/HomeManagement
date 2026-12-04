@@ -35,16 +35,6 @@
 	</ItemGroup>
 
 	<ItemGroup>
-		<EmbeddedResource Update="Resources\Strings.resx">
-			<Generator>MSBuild:Compile</Generator>
-			<StronglyTypedFileName>$(IntermediateOutputPath)Strings.Designer.cs</StronglyTypedFileName>
-			<StronglyTypedLanguage>CSharp</StronglyTypedLanguage>
-			<StronglyTypedNamespace>HomeManagement.Devices.Analytics.Resources</StronglyTypedNamespace>
-			<StronglyTypedClassName>Strings</StronglyTypedClassName>
-		</EmbeddedResource>
-	</ItemGroup>
-
-	<ItemGroup>
 		<InternalsVisibleTo Include="HomeManagement.Devices.Analytics.Tests" />
 	</ItemGroup>
 

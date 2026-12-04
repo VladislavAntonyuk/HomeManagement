@@ -31,6 +31,9 @@ All messages use QoS 1.
    Publish `Event` actions, not retained, when they happen.
 6. On a clean shutdown, publish `offline` to the status topic before disconnecting, because the broker only sends the last will on an unexpected disconnect.
 
+A device that bridges to hardware elsewhere, such as a cloud-connected plug, stays connected when that hardware loses power.
+It publishes `offline` while the hardware cannot be reached and `online` again when it can, still retained.
+
 ## Twin
 
 ```json

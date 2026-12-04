@@ -63,15 +63,24 @@ public sealed class ReportService(
 
             logger.LogInformation("Creating the report of the 24 hours before {End:u}.", endUtc);
             var facts = await analyzer.AnalyzeAsync(endUtc, token);
-            var lines = ReportFormatter.FormatFacts(facts);
-            var analysis = facts.IsEmpty ? new AiAnalysis(null, null) : await aiWriter.WriteAsync(facts.From, facts.To, lines, token);
+            // A quiet day, e.g. only states changed, has no key facts; then the model gets all of them.
+            var keyFacts = FactsText.Key(facts);
+            var analysis = await aiWriter.WriteAsync(
+                facts.From,
+                facts.To,
+                keyFacts.Lines.Count > 0 ? keyFacts : new KeyFacts(FactsText.All(facts), false, false, false, false),
+                token);
             LastAiResult = analysis.Text is not null ? "ok" : analysis.Error;
+            // The report is only what the model writes; without it there is none, and the scheduler tries again later.
+            if (analysis.Text is null)
+            {
+                throw new InvalidOperationException($"The model wrote no report: {analysis.Error}");
+            }
 
             var report = new DailyReport
             {
                 EndUtc = endUtc,
-                Text = ReportFormatter.FormatMessage(facts.From, facts.To, analysis.Text, analysis.Error, lines),
-                IsAiWritten = analysis.Text is not null,
+                Text = analysis.Text,
                 CreatedUtc = timeProvider.GetUtcNow().UtcDateTime
             };
 
@@ -84,7 +93,7 @@ public sealed class ReportService(
 
             // Right away rather than at the next telemetry interval; a workflow reads it from the hub.
             await telemetryPublisher.TryPublishAsync(ReportKey, report.Text, token);
-            logger.LogInformation("The report is ready ({Length} characters, AI: {IsAiWritten}).", report.Text.Length, report.IsAiWritten);
+            logger.LogInformation("The report is ready ({Length} characters).", report.Text.Length);
         }
         finally
         {
