@@ -12,3 +12,6 @@ const char* mqttPassword = "";
 
 // Password for firmware uploads over Wi-Fi (OTA) from the Arduino IDE or arduino-cli. Leave empty to disable OTA.
 const char* otaPassword = "";
+
+// Grid voltage measured with a multimeter while running the CALIBRATE action of the ZMPT101B voltage sensor.
+const float calibrationVoltage = 230.0;

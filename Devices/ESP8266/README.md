@@ -152,6 +152,40 @@ Reads a capacitive soil moisture sensor on A0.
 `state` is `DRY` below `dryBelowPercent`, `WET` above `wetAbovePercent`, and `OPTIMAL` in between.
 Calibrate the sensor in `Config.h`: `adcDry` is the raw reading in dry air and `adcWet` the raw reading in water.
 
+### PowerDetector
+
+Is online while the grid has power, and measures the grid voltage with a ZMPT101B voltage transformer module.
+Wire VCC to 3V3, GND to GND and OUT to A0.
+A0 is the only analog input of the ESP8266, so the voltage cannot be read on a D pin.
+
+> Turn off the power before wiring the mains side of the module.
+
+| Action | Type | Command |
+|---|---|---|
+| STATUS | Get | `status` |
+| CALIBRATE | Post | `calibrate` |
+
+```json
+{ "voltage": 229.4 }
+```
+
+Every 5 seconds the device samples the waveform for 200 ms, whole cycles at both 50 Hz and 60 Hz, and computes its RMS.
+`voltage` is the average of the last 12 measurements, so about a minute, and `0` below 20 V.
+Calibrate the module once it is wired:
+
+1. Turn the potentiometer of the module so the waveform is not cut off: with a 3.3 V supply, its op-amp saturates on the top half first.
+   The serial log prints `Min` and `Max` of the waveform, and `Clipped: yes` when it is cut off.
+2. Measure the grid voltage with a multimeter, set `calibrationVoltage` in `Config.h` to it and upload the sketch.
+3. Run CALIBRATE.
+   The device stores the scale in flash, so it survives restarts and uploads.
+
+Turning the potentiometer changes the scale, so run CALIBRATE again after it.
+Until calibrated, or while the waveform is cut off, the status has an `error` instead of the voltage, with the code `Uncalibrated` or `Clipped`:
+
+```json
+{ "error": "Clipped", "detail": "The waveform is cut off, turn the potentiometer of the module down and run CALIBRATE again." }
+```
+
 ### WaterPump
 
 Switches a water pump with a relay on `pumpPin`.
