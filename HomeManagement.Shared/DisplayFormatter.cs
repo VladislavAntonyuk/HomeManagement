@@ -100,6 +100,7 @@ public static partial class DisplayFormatter
 
     /// <summary>
     /// Shows the result of a device action: JSON becomes one "key: value" line per leaf, other text stays as it is.
+    /// Whole seconds become a duration, e.g. "timeRemainingSeconds: 16 d 4 h".
     /// </summary>
     public static string FormatActionResult(string message)
     {
@@ -113,11 +114,17 @@ public static partial class DisplayFormatter
     public static string FormatJson(string message) => TryFlatten(message) ?? message;
 
     /// <summary>
-    /// Shows the value of a dashboard widget: a single value gets its unit, e.g. "21.5 °C", anything longer is shown as <see cref="FormatActionResult"/>.
-    /// Fractional numbers are rounded, e.g. "-5.356789" as "-5.36".
+    /// Shows the value at <paramref name="path"/> of a dashboard widget: a single value gets its unit, e.g. "21.5 °C", anything longer is shown as <see cref="FormatActionResult"/>.
+    /// Fractional numbers are rounded, e.g. "-5.356789" as "-5.36", and whole seconds become a duration, e.g. "$.timeRemainingSeconds" "1397160" as "16 d 4 h".
     /// </summary>
-    public static string FormatWidgetValue(string value, string? unit)
+    public static string FormatWidgetValue(string path, string value, string? unit)
     {
+        if (IsDuration(path[(path.LastIndexOf('.') + 1)..])
+            && long.TryParse(value.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var seconds))
+        {
+            return FormatDuration(TimeSpan.FromSeconds(seconds));
+        }
+
         var text = FormatActionResult(FormatDecimal(value.Trim()) ?? value);
         return string.IsNullOrWhiteSpace(unit) || text.Contains('\n') ? text : $"{text} {unit.Trim()}";
     }
@@ -189,7 +196,7 @@ public static partial class DisplayFormatter
         foreach (var (leaf, path, value) in leaves)
         {
             var key = repeated.Contains(leaf) ? path : leaf;
-            var shown = key.Contains("uptime", StringComparison.OrdinalIgnoreCase) && int.TryParse(value, out var seconds)
+            var shown = IsDuration(leaf) && long.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var seconds)
                 ? FormatDuration(TimeSpan.FromSeconds(seconds))
                 : value;
             builder.Append(key).Append(": ").AppendLine(shown);
@@ -197,6 +204,12 @@ public static partial class DisplayFormatter
 
         return builder.ToString().TrimEnd();
     }
+
+    /// <summary>
+    /// Whole seconds that people read as a duration, e.g. "timeRemainingSeconds" or "runSeconds", or an uptime such as Frigate's "uptime".
+    /// </summary>
+    private static bool IsDuration(string leaf)
+        => leaf.EndsWith("Seconds", StringComparison.Ordinal) || leaf.Contains("uptime", StringComparison.OrdinalIgnoreCase);
 
     private static void AddLeaves(JsonElement element, string path, string leaf, List<(string Leaf, string Path, string Value)> leaves)
     {

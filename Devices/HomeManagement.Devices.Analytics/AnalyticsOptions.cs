@@ -50,7 +50,7 @@ public sealed class AnalyticsOptions
     /// that would only distract the small language model, e.g. the voltage of a solar panel.
     /// A name matches the end of the last part of a JSON path, e.g. voltage matches solar1.voltage and acOutputVoltage.
     /// </summary>
-    public string[] ReportExcludedProperties { get; set; } = ["voltage", "current", "timeRemaining"];
+    public string[] ReportExcludedProperties { get; set; } = ["voltage", "current", "timeRemainingSeconds"];
 
     /// <summary>
     /// MQTT client id the module reads the telemetry of all devices with. It must differ from the device id.

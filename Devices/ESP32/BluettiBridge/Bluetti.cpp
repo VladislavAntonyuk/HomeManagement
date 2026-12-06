@@ -9,7 +9,8 @@
 #include <host/ble_hs_mbuf.h>
 #endif
 
-// Protocol from github.com/warhammerkid/bluetti_mqtt and github.com/Patrick762/bluetti-bt-lib:
+// Protocol from github.com/warhammerkid/bluetti_mqtt and github.com/Patrick762/bluetti-bt-lib,
+// registers of the AP300 from github.com/sidieje/bluetti-bt-lib/tree/ap300-el100v2-registers:
 // Modbus RTU frames (slave address 1, CRC-16/MODBUS, low byte first) written to FF02 and answered on FF01.
 static const char* const ServiceUuid = "0000ff00-0000-1000-8000-00805f9b34fb";
 static const char* const NotifyUuid = "0000ff01-0000-1000-8000-00805f9b34fb";
@@ -31,81 +32,52 @@ static const uint32_t WriteTimeoutMs = 15000;
 static const uint8_t MaxPollFailures = 3;
 static const uint32_t StopCheckIntervalMs = 200;
 
-// Advertised names are the model, followed by the serial number on most models, e.g. "AC3002235000574321" or "AP300".
-static const char* const Models[] = {
-  "AC2A", "AC2P", "AC50B", "AC60", "AC60P", "AC70", "AC70P", "AC180", "AC180P", "AC180T", "AC200L", "AC200M", "AC200PL",
-  "AC300", "AC500", "AP300", "EB3A", "EL10", "EL30V2", "EL100V2", "EP500", "EP500P", "EP600", "EP760", "EP800", "EP2000",
-  "PR30V2", "PR100V2"
-};
+// The AP300 advertises its model, followed by the serial number on some firmware.
+static const char* const Model = "AP300";
 
-// What the protocol 2 models report besides the battery, from the device definitions of bluetti-bt-lib.
-// Every protocol 1 model has switchable AC and DC outputs.
-struct ModelFeatures {
-  const char* model;
-  bool hasAcSwitch;
-  bool hasDcSwitch;
-  // Register 154.
-  bool hasPowerGeneration;
-  // Registers 140 and 146. Every model except the EP series has the AC output and DC input power in 142 and 144.
-  bool hasDcOutputAndAcInputPower;
-  // Register 104.
-  bool hasTimeRemaining;
-  // Registers 1212 to 1214 and 1220 to 1222.
-  bool hasSolarInputs;
-  // Registers 1500 and 1511.
-  bool hasAcOutputDetails;
-};
-
-static const ModelFeatures ProtocolTwoModels[] = {
-  { "AC180", true, true, false, true, false, false, false },
-  { "AC180P", true, true, false, true, false, false, false },
-  { "AC2P", true, true, false, true, false, false, false },
-  { "AC60", true, true, true, true, false, false, false },
-  { "AC60P", true, true, false, true, false, false, false },
-  { "AC70", true, true, false, true, false, false, false },
-  { "AP300", false, false, false, false, true, true, true },
-  { "EL30V2", true, true, false, true, false, false, false },
-  { "EP600", true, false, true, false, false, false, false }
-};
-
-static ModelFeatures featuresOf(const String& model) {
-  for (const ModelFeatures& features : ProtocolTwoModels) {
-    if (model == features.model) {
-      return features;
-    }
+// The names of the values of the select registers, empty for a value the power station does not define.
+static String chargingModeName(uint16_t value) {
+  switch (value) {
+    case 0: return "standard";
+    case 1: return "silent";
+    case 2: return "turbo";
+    case 4: return "custom";
+    default: return "";
   }
-
-  return { "", false, false, false, true, false, false, false };
 }
 
-static bool isModel(const String& value) {
-  for (const char* model : Models) {
-    if (value == model) {
-      return true;
-    }
+static String displayTimeoutName(uint16_t value) {
+  switch (value) {
+    case 2: return "30s";
+    case 3: return "1min";
+    case 4: return "5min";
+    case 5: return "never";
+    default: return "";
   }
-
-  return false;
 }
 
-static bool isBluettiName(const String& name) {
-  for (const char* model : Models) {
-    size_t length = strlen(model);
-    if (!name.startsWith(model)) {
-      continue;
-    }
+// 1 to 4 hours, -1 for a value the power station does not define.
+static int ecoHours(uint16_t value) {
+  return value >= 1 && value <= 4 ? value : -1;
+}
 
-    bool isSerialNumber = true;
-    for (size_t i = length; i < name.length(); i++) {
-      isSerialNumber = isSerialNumber && isDigit(name[i]);
-    }
+// 1 for on, 0 for off, -1 for a value the power station does not define.
+static int switchState(uint16_t value) {
+  return value <= 1 ? value : -1;
+}
 
-    if (isSerialNumber) {
-      return true;
+static bool isAp300Name(const String& name) {
+  if (!name.startsWith(Model)) {
+    return false;
+  }
+
+  for (size_t i = strlen(Model); i < name.length(); i++) {
+    if (!isDigit(name[i])) {
+      return false;
     }
   }
 
-  return false;
+  return true;
 }
 
 static bool isKeyExchange(const std::vector<uint8_t>& notification) {
@@ -124,14 +96,12 @@ static uint16_t modbusCrc(const uint8_t* data, size_t length) {
   return crc;
 }
 
-// Two ASCII characters per register. Protocol 2 stores them swapped.
-static String readString(const std::vector<uint16_t>& registers, size_t start, size_t count, bool isSwapped) {
+// Two ASCII characters per register, stored swapped.
+static String readString(const std::vector<uint16_t>& registers, size_t start, size_t count) {
   String value;
   for (size_t i = start; i < start + count; i++) {
-    char high = registers[i] >> 8;
-    char low = registers[i] & 0xFF;
-    char first = isSwapped ? low : high;
-    char second = isSwapped ? high : low;
+    char first = registers[i] & 0xFF;
+    char second = registers[i] >> 8;
     if (first != 0) {
       value += first;
     }
@@ -216,12 +186,6 @@ bool BluettiClient::setOutput(BluettiOutput output, bool isOn, String& error) {
 
   if (!current.isConnected) {
     error = "Not connected to the power station.";
-    return false;
-  }
-
-  bool hasSwitch = output == BluettiOutput::Ac ? current.hasAcSwitch : current.hasDcSwitch;
-  if (!hasSwitch) {
-    error = "The " + current.model + " cannot switch its " + (output == BluettiOutput::Ac ? "AC" : "DC") + " output.";
     return false;
   }
 
@@ -343,7 +307,7 @@ bool BluettiClient::connect(String& error) {
   for (int i = 0; i < results->getCount() && !isFound; i++) {
     BLEAdvertisedDevice device = results->getDevice(i);
     name = device.haveName() ? device.getName() : String();
-    isFound = strlen(_address) > 0 ? device.getAddress().toString().equalsIgnoreCase(_address) : isBluettiName(name);
+    isFound = strlen(_address) > 0 ? device.getAddress().toString().equalsIgnoreCase(_address) : isAp300Name(name);
     if (isFound) {
       address = device.getAddress();
       addressType = device.getAddressType();
@@ -356,7 +320,7 @@ bool BluettiClient::connect(String& error) {
 
   scan->clearResults();
   if (!isFound) {
-    error = strlen(_address) > 0 ? "Power station " + String(_address) + " not found." : String("No Bluetti power station found.");
+    error = strlen(_address) > 0 ? "Power station " + String(_address) + " not found." : String("No AP300 found.");
     return false;
   }
 
@@ -413,8 +377,7 @@ bool BluettiClient::connect(String& error) {
 
   next.isConnected = true;
   updateStatus(next);
-  Serial.printf("Bluetti: connected to %s %s, protocol %u%s.\n", next.model.c_str(), next.serialNumber.c_str(), next.protocolVersion,
-                next.isEncrypted ? ", encrypted" : "");
+  Serial.printf("Bluetti: connected to %s %s%s.\n", next.model.c_str(), next.serialNumber.c_str(), next.isEncrypted ? ", encrypted" : "");
   return true;
 }
 
@@ -442,11 +405,8 @@ void BluettiClient::pause() {
   paused.isEncrypted = _status.isEncrypted;
   paused.model = _status.model;
   paused.serialNumber = _status.serialNumber;
-  paused.protocolVersion = _status.protocolVersion;
-  paused.armVersion = _status.armVersion;
-  paused.dspVersion = _status.dspVersion;
-  paused.hasAcSwitch = _status.hasAcSwitch;
-  paused.hasDcSwitch = _status.hasDcSwitch;
+  paused.bmsVersion = _status.bmsVersion;
+  paused.wifiName = _status.wifiName;
   _status = paused;
   if (wasConnected) {
     Serial.println("Bluetti: polling stopped, disconnected.");
@@ -489,122 +449,107 @@ bool BluettiClient::exchangeKeys(String& error) {
 }
 
 bool BluettiClient::identify(BluettiStatus& status, String& error) {
-  // Protocol 2 devices may fill the protocol 1 type register too, so protocol 2 is checked first.
+  // Registers 110 to 119: the model, then the serial number.
   std::vector<uint16_t> registers;
-  if (readRegisters(110, 10, registers, error)) {
-    String model = readString(registers, 0, 6, true);
-    if (isModel(model)) {
-      ModelFeatures features = featuresOf(model);
-      status.protocolVersion = 2;
-      status.model = model;
-      status.serialNumber = readSerialNumber(registers, 6);
-      status.hasAcSwitch = features.hasAcSwitch;
-      status.hasDcSwitch = features.hasDcSwitch;
-      return true;
-    }
-  }
-
-  if (!readRegisters(10, 11, registers, error)) {
+  if (!readRegisters(110, 10, registers, error)) {
     return false;
   }
 
-  String model = readString(registers, 0, 6, false);
-  if (!isModel(model)) {
-    error = "Unknown device type '" + model + "'.";
+  String model = readString(registers, 0, 6);
+  if (model != Model) {
+    error = "The power station is a '" + model + "', not an " + Model + ".";
     return false;
   }
 
-  status.protocolVersion = 1;
   status.model = model;
-  status.serialNumber = readSerialNumber(registers, 7);
-  status.hasAcSwitch = true;
-  status.hasDcSwitch = true;
+  status.serialNumber = readSerialNumber(registers, 6);
+
+  // What does not change while connected. Without it the power station is still usable, so a failure only leaves it out.
+  if (readRegisters(6175, 2, registers, error)) {
+    status.bmsVersion = readVersion(registers, 0);
+  } else {
+    Serial.printf("Bluetti: %s\n", error.c_str());
+  }
+
+  if (readRegisters(12002, 16, registers, error)) {
+    status.wifiName = readString(registers, 0, 16);
+  } else {
+    Serial.printf("Bluetti: %s\n", error.c_str());
+  }
+
+  error = "";
   return true;
 }
 
 bool BluettiClient::poll(BluettiStatus& status, String& error) {
+  // Registers 100 to 147: the battery, the time remaining and the powers.
   std::vector<uint16_t> registers;
-  if (status.protocolVersion == 1) {
-    // Registers 10 to 49 hold everything the AC200M, AC300, AC500, EP500 and EB3A share.
-    if (!readRegisters(10, 40, registers, error)) {
-      return false;
-    }
-
-    status.armVersion = readVersion(registers, 13);
-    status.dspVersion = readVersion(registers, 15);
-    status.dcInputPower = registers[26];
-    status.acInputPower = registers[27];
-    status.acOutputPower = registers[28];
-    status.dcOutputPower = registers[29];
-    // The EB3A does not count the generated energy.
-    status.powerGeneration = status.model == "EB3A" ? -1 : registers[31] / 10.0;
-    status.batteryPercent = registers[33];
-    status.acOutputOn = registers[38] == 1;
-    status.dcOutputOn = registers[39] == 1;
-    return true;
-  }
-
-  // Registers 100 to 161 hold the battery, the powers and the generated energy.
-  if (!readRegisters(100, 62, registers, error)) {
+  if (!readRegisters(100, 48, registers, error)) {
     return false;
   }
 
-  ModelFeatures features = featuresOf(status.model);
   status.batteryPercent = registers[2];
-  status.timeRemaining = features.hasTimeRemaining ? registers[4] / 10.0 : -1;
-  status.powerGeneration = features.hasPowerGeneration ? registers[54] / 10.0 : -1;
-  // The EP series reports the powers per phase in other registers.
-  if (!status.model.startsWith("EP")) {
-    status.acOutputPower = registers[42];
-    status.dcInputPower = registers[44];
+  status.timeRemainingMinutes = registers[4];
+  status.dcOutputPower = registers[40];
+  status.acOutputPower = registers[42];
+  status.dcInputPower = registers[44];
+  status.acInputPower = registers[46];
+
+  // Registers 1212 to 1222: power, voltage and current of the first solar input, then of the second one 8 registers later.
+  if (!readRegisters(1212, 11, registers, error)) {
+    return false;
   }
 
-  if (features.hasDcOutputAndAcInputPower) {
-    status.dcOutputPower = registers[40];
-    status.acInputPower = registers[46];
+  for (size_t i = 0; i < 2; i++) {
+    status.solarInputs[i].power = registers[8 * i];
+    status.solarInputs[i].voltage = registers[8 * i + 1] / 10.0;
+    status.solarInputs[i].current = registers[8 * i + 2] / 10.0;
   }
 
-  if (features.hasSolarInputs) {
-    // Registers 1212 to 1222: power, voltage and current of the first input, then of the second one 8 registers later.
-    if (!readRegisters(1212, 11, registers, error)) {
-      return false;
-    }
-
-    for (size_t i = 0; i < 2; i++) {
-      status.solarInputs[i].power = registers[8 * i];
-      status.solarInputs[i].voltage = registers[8 * i + 1] / 10.0;
-      status.solarInputs[i].current = registers[8 * i + 2] / 10.0;
-    }
+  // Registers 1314 and 1315: the AC input voltage, then the current.
+  if (!readRegisters(1314, 2, registers, error)) {
+    return false;
   }
 
-  if (features.hasAcOutputDetails) {
-    // Registers 1500 to 1511: the frequency first, the voltage last.
-    if (!readRegisters(1500, 12, registers, error)) {
-      return false;
-    }
+  status.acInputVoltage = registers[0] / 10.0;
+  status.acInputCurrent = registers[1] / 10.0;
 
-    status.acOutputFrequency = registers[0] / 10.0;
-    status.acOutputVoltage = registers[11] / 10.0;
+  // Registers 1500 to 1511: the AC output frequency first, the voltage last.
+  if (!readRegisters(1500, 12, registers, error)) {
+    return false;
   }
 
-  if (status.hasAcSwitch || status.hasDcSwitch) {
-    if (!readRegisters(2011, 2, registers, error)) {
-      return false;
-    }
+  status.acOutputFrequency = registers[0] / 10.0;
+  status.acOutputVoltage = registers[11] / 10.0;
 
-    status.acOutputOn = status.hasAcSwitch ? registers[0] == 1 : -1;
-    status.dcOutputOn = status.hasDcSwitch ? registers[1] == 1 : -1;
+  // Registers 2011 to 2023: the outputs, then the settings from 2014 on.
+  if (!readRegisters(2011, 13, registers, error)) {
+    return false;
   }
 
+  status.acOutputOn = switchState(registers[0]);
+  status.dcOutputOn = switchState(registers[1]);
+  status.dcEco.isOn = switchState(registers[3]);
+  status.dcEco.hours = ecoHours(registers[4]);
+  status.dcEco.minPower = registers[5];
+  status.acEco.isOn = switchState(registers[6]);
+  status.acEco.hours = ecoHours(registers[7]);
+  status.acEco.minPower = registers[8];
+  status.chargingMode = chargingModeName(registers[9]);
+  status.powerLifting = switchState(registers[10]);
+  status.batteryRangeStart = registers[11];
+  status.batteryRangeEnd = registers[12];
+
+  if (!readRegisters(2067, 1, registers, error)) {
+    return false;
+  }
+
+  status.displayTimeout = displayTimeoutName(registers[0]);
   return true;
 }
 
 bool BluettiClient::write(const WriteRequest& request, String& error) {
-  uint8_t protocolVersion = status().protocolVersion;
-  uint16_t address = protocolVersion == 1
-                       ? (request.output == BluettiOutput::Ac ? 3007 : 3008)
-                       : (request.output == BluettiOutput::Ac ? 2011 : 2012);
-  return writeRegister(address, request.isOn ? 1 : 0, error);
+  return writeRegister(request.output == BluettiOutput::Ac ? 2011 : 2012, request.isOn ? 1 : 0, error);
 }
 
 bool BluettiClient::readRegisters(uint16_t address, uint16_t count, std::vector<uint16_t>& registers, String& error) {

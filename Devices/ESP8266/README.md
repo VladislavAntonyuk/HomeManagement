@@ -155,8 +155,11 @@ Calibrate the sensor in `Config.h`: `adcDry` is the raw reading in dry air and `
 ### PowerDetector
 
 Is online while the grid has power, and measures the grid voltage with a ZMPT101B voltage transformer module.
-Wire VCC to 3V3, GND to GND and OUT to A0.
+Wire VCC to VIN (5 V from USB), GND to GND and OUT to A0.
 A0 is the only analog input of the ESP8266, so the voltage cannot be read on a D pin.
+The NodeMCU divides A0 down to the 1 V of the ADC, so it reads 0 to about 3.2 V.
+Do not power the module from 3V3: its op-amp then saturates at about 2 V, close above its midpoint of 1.65 V, and squeezes the waveform long before cutting it off, so the voltage reads too high below the calibration point and too low above it.
+On 5 V the midpoint is about 800 on A0 and the waveform has room up to the end of the range of the ADC, which the sketch reports as `Clipped`.
 
 > Turn off the power before wiring the mains side of the module.
 
@@ -164,22 +167,32 @@ A0 is the only analog input of the ESP8266, so the voltage cannot be read on a D
 |---|---|---|
 | STATUS | Get | `status` |
 | CALIBRATE | Post | `calibrate` |
+| WAVEFORM | Post | `waveform` |
 
 ```json
 { "voltage": 229.4 }
 ```
 
-Every 5 seconds the device samples the waveform for 200 ms, whole cycles at both 50 Hz and 60 Hz, and computes its RMS.
-`voltage` is the average of the last 12 measurements, so about a minute, and `0` below 20 V.
-Calibrate the module once it is wired:
+Every second the device samples the waveform for 200 ms, whole cycles at both 50 Hz and 60 Hz, and computes its RMS.
+`voltage` is the average of the last 3 measurements, so 3 seconds, and `0` below 20 V.
+The status is published when the voltage changes by 2 V or more, and every 10 seconds otherwise.
+A measurement 15 V or more off the average, e.g. when the power comes back or surges, starts the average over.
+WAVEFORM measures the waveform over 5 windows, a second, and returns it in the command response, so its shape can be checked without the serial log, e.g. `RMS 48.1, min 738, max 882, crest factor 1.50, 228.1 V.`
+The crest factor is the peak over the RMS: 1.41 for a pure sine, a bit more with the noise of the USB supply, and lower when the waveform is cut off.
+CALIBRATE averages the same 5 windows.
 
-1. Turn the potentiometer of the module so the waveform is not cut off: with a 3.3 V supply, its op-amp saturates on the top half first.
-   The serial log prints `Min` and `Max` of the waveform, and `Clipped: yes` when it is cut off.
-2. Measure the grid voltage with a multimeter, set `calibrationVoltage` in `Config.h` to it and upload the sketch.
-3. Run CALIBRATE.
+Set up the module once it is wired:
+
+1. Turn the potentiometer until WAVEFORM shows an RMS of about 50 at 230 V.
+   That leaves room up to about 280 V at the top of the range of A0 and still measures 150 V well.
+   `min` and `max` that stay the same in every run and a crest factor below 1.35 mean the tops are cut off.
+2. Run CALIBRATE while the voltage is `calibrationVoltage` from `Config.h`.
+   An inverter, e.g. a power station, holds its voltage steadier than the grid; measure it with a multimeter.
    The device stores the scale in flash, so it survives restarts and uploads.
+3. If the grid still reads off, fine-tune against a multimeter on the grid: turn the potentiometer by a quarter turn at a time, and compare WAVEFORM with the multimeter read at the same moment, until they match.
+   This needs no stable voltage, unlike CALIBRATE.
+   Do not run CALIBRATE afterwards, it would undo the fine-tuning.
 
-Turning the potentiometer changes the scale, so run CALIBRATE again after it.
 Until calibrated, or while the waveform is cut off, the status has an `error` instead of the voltage, with the code `Uncalibrated` or `Clipped`:
 
 ```json

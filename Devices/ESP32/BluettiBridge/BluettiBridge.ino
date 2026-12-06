@@ -2,7 +2,6 @@
 #include <ArduinoJson.h>
 #include <H4.h>
 #include <Preferences.h>
-#include <vector>
 #include "Config.h"
 #include "Bluetti.h"
 #include <WifiHelper.h>
@@ -10,22 +9,15 @@
 
 const char* name = "Bluetti";
 
-const DeviceAction statusAction = { "STATUS", "Get", "status" };
-const DeviceAction pollingActions[] = {
+const DeviceAction actions[] = {
+  { "STATUS", "Get", "status" },
   { "POLLING ON", "Post", "polling/on" },
-  { "POLLING OFF", "Post", "polling/off" }
-};
-const DeviceAction acActions[] = {
+  { "POLLING OFF", "Post", "polling/off" },
   { "AC ON", "Post", "ac/on" },
-  { "AC OFF", "Post", "ac/off" }
+  { "AC OFF", "Post", "ac/off" },
+  // { "DC ON", "Post", "dc/on" },
+  // { "DC OFF", "Post", "dc/off" }
 };
-const DeviceAction dcActions[] = {
-  { "DC ON", "Post", "dc/on" },
-  { "DC OFF", "Post", "dc/off" }
-};
-
-const uint8_t acSwitch = 1;
-const uint8_t dcSwitch = 2;
 
 const uint32_t pollIntervalMs = 10000;
 const uint32_t changeCheckIntervalMs = 1000;
@@ -34,9 +26,6 @@ H4 h4(115200);
 MqttDevice device(name, nullptr, 0);
 BluettiClient bluetti;
 Preferences preferences;
-std::vector<DeviceAction> actions;
-// The switches of the power station, kept across restarts so the actions do not disappear until it is connected again.
-uint8_t switches = 0;
 String publishedStatus;
 
 void h4setup() {
@@ -45,8 +34,8 @@ void h4setup() {
   preferences.begin("bluetti");
   // Kept across restarts, so a restart at night does not start polling again.
   bluetti.begin(bluettiAddress, pollIntervalMs, preferences.getBool("polling", true));
-  setSwitches(preferences.getUChar("switches", 0));
 
+  device.setActions(actions, std::size(actions));
   device.onCommand(handleCommand);
   device.addTelemetry("status", [] {
     publishedStatus = readStatus();
@@ -57,32 +46,10 @@ void h4setup() {
 
   // The power station is polled in its own task, so the status is published from here as soon as it changes.
   h4.every(changeCheckIntervalMs, [] {
-    BluettiStatus status = bluetti.status();
-    uint8_t current = (status.hasAcSwitch ? acSwitch : 0) | (status.hasDcSwitch ? dcSwitch : 0);
-    if (status.model.length() > 0 && current != switches) {
-      preferences.putUChar("switches", current);
-      setSwitches(current);
-    }
-
     if (readStatus() != publishedStatus) {
       device.publishTelemetry("status");
     }
   });
-}
-
-void setSwitches(uint8_t value) {
-  switches = value;
-  actions = { statusAction };
-  actions.insert(actions.end(), std::begin(pollingActions), std::end(pollingActions));
-  if (switches & acSwitch) {
-    actions.insert(actions.end(), std::begin(acActions), std::end(acActions));
-  }
-
-  if (switches & dcSwitch) {
-    actions.insert(actions.end(), std::begin(dcActions), std::end(dcActions));
-  }
-
-  device.setActions(actions.data(), actions.size());
 }
 
 #pragma region Commands
@@ -117,26 +84,26 @@ String readStatus() {
   doc["connected"] = status.isConnected;
   if (status.model.length() > 0) {
     doc["model"] = status.model;
-    // doc["serialNumber"] = status.serialNumber;
-    // doc["protocol"] = status.protocolVersion;
+    doc["serialNumber"] = status.serialNumber;
     // doc["encrypted"] = status.isEncrypted;
   }
 
-  if (status.armVersion.length() > 0) {
-    doc["armVersion"] = status.armVersion;
-    doc["dspVersion"] = status.dspVersion;
-  }
+  // setText(doc, "bmsVersion", status.bmsVersion);
+  // setText(doc, "wifiName", status.wifiName);
 
   setNumber(doc, "batteryPercent", status.batteryPercent);
   setNumber(doc, "acInputPower", status.acInputPower);
+  setDecimal(doc, "acInputVoltage", status.acInputVoltage);
+  setDecimal(doc, "acInputCurrent", status.acInputCurrent);
   setNumber(doc, "dcInputPower", status.dcInputPower);
   setNumber(doc, "acOutputPower", status.acOutputPower);
   setNumber(doc, "dcOutputPower", status.dcOutputPower);
-  // setDecimal(doc, "acOutputVoltage", status.acOutputVoltage);
-  // setDecimal(doc, "acOutputFrequency", status.acOutputFrequency);
-  setDecimal(doc, "timeRemaining", status.timeRemaining);
-  // The time remaining is until full while charging and until empty while discharging, which the inputs and outputs tell apart.
-  if (status.timeRemaining >= 0) {
+  setDecimal(doc, "acOutputVoltage", status.acOutputVoltage);
+  setDecimal(doc, "acOutputFrequency", status.acOutputFrequency);
+  if (status.timeRemainingMinutes >= 0) {
+    // Whole seconds, which the hub shows as a duration such as "16 d 4 h".
+    doc["timeRemainingSeconds"] = status.timeRemainingMinutes * 60;
+    // The time remaining is until full while charging and until empty while discharging, which the inputs and outputs tell apart.
     int input = std::max(status.acInputPower, 0) + std::max(status.dcInputPower, 0);
     int output = std::max(status.acOutputPower, 0) + std::max(status.dcOutputPower, 0);
     doc["charging"] = input > output;
@@ -151,10 +118,6 @@ String readStatus() {
     }
   }
 
-  if (status.powerGeneration >= 0) {
-    doc["powerGeneration"] = status.powerGeneration;
-  }
-
   if (status.acOutputOn >= 0) {
     doc["acOutput"] = status.acOutputOn ? "on" : "off";
   }
@@ -163,19 +126,48 @@ String readStatus() {
     doc["dcOutput"] = status.dcOutputOn ? "on" : "off";
   }
 
-  if (status.error.length() > 0) {
-    doc["error"] = status.error;
+  setEco(doc, "acEco", status.acEco);
+  setEco(doc, "dcEco", status.dcEco);
+  setText(doc, "chargingMode", status.chargingMode);
+  if (status.powerLifting >= 0) {
+    doc["powerLifting"] = status.powerLifting ? "on" : "off";
   }
+
+  // setNumber(doc, "batteryRangeStart", status.batteryRangeStart);
+  // setNumber(doc, "batteryRangeEnd", status.batteryRangeEnd);
+
+  // setText(doc, "displayTimeout", status.displayTimeout);
+  setText(doc, "error", status.error);
 
   String json;
   serializeJson(doc, json);
   return json;
 }
 
-void setNumber(JsonDocument& doc, const char* key, int value) {
+void setNumber(JsonVariant target, const char* key, int value) {
   if (value >= 0) {
+    target[key] = value;
+  }
+}
+
+void setText(JsonDocument& doc, const char* key, const String& value) {
+  if (value.length() > 0) {
     doc[key] = value;
   }
+}
+
+void setEco(JsonDocument& doc, const char* key, const BluettiEco& eco) {
+  if (eco.isOn < 0 && eco.hours < 0 && eco.minPower < 0) {
+    return;
+  }
+
+  JsonObject object = doc[key].to<JsonObject>();
+  if (eco.isOn >= 0) {
+    object["state"] = eco.isOn ? "on" : "off";
+  }
+
+  // setNumber(object, "hours", eco.hours);
+  // setNumber(object, "minPower", eco.minPower);
 }
 
 // One decimal, the precision of the registers.

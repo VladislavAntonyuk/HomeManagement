@@ -172,7 +172,7 @@ public sealed partial class DashboardWidgetItemViewModel : ObservableObject
     }
 
     private static string FormatValue(DashboardWidgetPropertyDto property)
-        => property.Value is { } value ? DisplayFormatter.FormatWidgetValue(value, property.Unit) : "–";
+        => property.Value is { } value ? DisplayFormatter.FormatWidgetValue(property.Path, value, property.Unit) : "–";
 
     [RelayCommand]
     private async Task RunAsync()

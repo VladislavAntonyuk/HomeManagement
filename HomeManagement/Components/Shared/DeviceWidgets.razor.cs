@@ -134,7 +134,7 @@ public partial class DeviceWidgets(
     {
         if (value.Properties is [var single])
         {
-            return [new WidgetLine(null, single.Value is { } raw ? DisplayFormatter.FormatWidgetValue(raw, single.Property.Unit) : "–")];
+            return [new WidgetLine(null, single.Value is { } raw ? DisplayFormatter.FormatWidgetValue(single.Property.Path, raw, single.Property.Unit) : "–")];
         }
 
         if (value.Properties.Count > 0)
@@ -143,7 +143,7 @@ public partial class DeviceWidgets(
             [
                 .. value.Properties.Select(x => new WidgetLine(
                     DisplayFormatter.FormatPropertyLabel(x.Property.Path, x.Property.Label),
-                    x.Value is { } raw ? DisplayFormatter.FormatWidgetValue(raw, x.Property.Unit) : "–",
+                    x.Value is { } raw ? DisplayFormatter.FormatWidgetValue(x.Property.Path, raw, x.Property.Unit) : "–",
                     x.Value is null))
             ];
         }

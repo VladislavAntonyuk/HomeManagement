@@ -73,7 +73,7 @@ The comparison with earlier days, unusual values and the forecast need at least 
 - `Analytics:BaselineDays`: how many earlier days a day is compared with, 7 by default.
 - `Analytics:RetentionDays`: how long the history is kept, 180 days by default.
 - `Analytics:ExcludedKeys` and `Analytics:ExcludedProperties`: telemetry keys and JSON properties that are not kept.
-- `Analytics:ReportExcludedProperties`: readings that are kept for the history but left out of the report, `voltage`, `current` and `timeRemaining` by default; a name matches the end of the last part of a JSON path, so `voltage` also leaves out `acOutputVoltage`.
+- `Analytics:ReportExcludedProperties`: readings that are kept for the history but left out of the report, `voltage`, `current` and `timeRemainingSeconds` by default; a name matches the end of the last part of a JSON path, so `voltage` also leaves out `acOutputVoltage`.
 - `Llm:Provider`: `Rkllm`, the model on the NPU, or `OpenAI`, any OpenAI-compatible server at `Llm:Endpoint` with `Llm:Model`, e.g. Ollama on a PC for a test.
 - `Llm:ModelPath` and `Llm:RuntimeLibrary`: `~/rkllm/model.rkllm` and `~/rkllm/librkllmrt.so`, which `llm/setup-llm.sh` downloads.
 - `Llm:MemoryReserveMb`: memory left for the rest of the board while the model is loaded, 300 MB by default.

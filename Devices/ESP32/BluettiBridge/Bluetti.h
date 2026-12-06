@@ -19,13 +19,20 @@ enum class BluettiOutput {
   Dc
 };
 
+// The ECO mode of an output, which turns it off after the given hours below the minimum power.
+struct BluettiEco {
+  int isOn = -1;
+  int hours = -1;
+  int minPower = -1;
+};
+
 struct BluettiSolarInput {
   int power = -1;
   float voltage = -1;
   float current = -1;
 };
 
-// The latest values read from the power station. Numbers are -1 when the model does not report them.
+// The latest values read from the AP300. Numbers are -1 until they are read.
 struct BluettiStatus {
   // False while polling is stopped: the power station is then disconnected and the readings are cleared.
   bool isPolling = true;
@@ -33,35 +40,41 @@ struct BluettiStatus {
   bool isEncrypted = false;
   String model;
   String serialNumber;
-  // 1 for AC200M, AC300, AC500, EP500 and EB3A, 2 for the newer models such as AC180, AC70, AP300 and EP600.
-  uint8_t protocolVersion = 0;
-  String armVersion;
-  String dspVersion;
-  // Whether the outputs of the model can be switched.
-  bool hasAcSwitch = false;
-  bool hasDcSwitch = false;
+  String bmsVersion;
+  String wifiName;
   int batteryPercent = -1;
   int acInputPower = -1;
+  float acInputVoltage = -1;
+  float acInputCurrent = -1;
   int dcInputPower = -1;
   int acOutputPower = -1;
   int dcOutputPower = -1;
   float acOutputVoltage = -1;
   float acOutputFrequency = -1;
-  // Hours until full while charging, until empty while discharging, as in the Bluetti app.
-  float timeRemaining = -1;
-  float powerGeneration = -1;
+  // Minutes until full while charging, until empty while discharging, as in the Bluetti app.
+  int timeRemainingMinutes = -1;
   BluettiSolarInput solarInputs[2];
   int acOutputOn = -1;
   int dcOutputOn = -1;
+  BluettiEco acEco;
+  BluettiEco dcEco;
+  // standard, silent, turbo or custom.
+  String chargingMode;
+  int powerLifting = -1;
+  // The range of the battery charge the power station keeps to, in percent.
+  int batteryRangeStart = -1;
+  int batteryRangeEnd = -1;
+  // 30s, 1min, 5min or never.
+  String displayTimeout;
   String error;
 };
 
-// Reads a Bluetti power station over Bluetooth LE with the Modbus protocol of the Bluetti app,
+// Reads a Bluetti AP300 over Bluetooth LE with the Modbus protocol of the Bluetti app,
 // encrypted on the newer firmware.
 // The client runs in its own task: it finds the power station, polls it, and reconnects when the connection drops.
 class BluettiClient {
 public:
-  // An empty address connects to the first Bluetti power station found.
+  // An empty address connects to the first AP300 found.
   void begin(const char* address, uint32_t pollIntervalMs, bool isPolling);
 
   // A copy of the latest status, safe to call from any task.
