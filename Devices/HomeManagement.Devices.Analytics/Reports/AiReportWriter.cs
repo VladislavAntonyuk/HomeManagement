@@ -94,7 +94,8 @@ public sealed class AiReportWriter(IChatClient chatClient, IOptions<LlmOptions> 
 
         var culture = CultureInfo.CurrentUICulture;
         var language = (culture.IsNeutralCulture || culture.Parent == CultureInfo.InvariantCulture ? culture : culture.Parent).EnglishName;
-        var period = $"{from.ToString("dd.MM HH:mm", CultureInfo.InvariantCulture)} to {to.ToString("dd.MM HH:mm", CultureInfo.InvariantCulture)}";
+        // The month as a word: a small model read 05.12 as the time 05:12.
+        var period = $"{from.ToString("d MMMM HH:mm", CultureInfo.InvariantCulture)} to {to.ToString("d MMMM HH:mm", CultureInfo.InvariantCulture)}";
 
         // Short, concrete rules: a model of about a billion parameters follows them better than explanations,
         // and it invents comparisons, trends and causes unless it is told plainly not to.

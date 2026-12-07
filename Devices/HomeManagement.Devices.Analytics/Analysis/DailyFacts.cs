@@ -24,6 +24,8 @@ public sealed record DailyFacts(
 /// </summary>
 /// <param name="Unit">The unit of the values, e.g. °C; empty when unknown. See <see cref="Units"/>.</param>
 /// <param name="IsFlag">The reading is only ever 0 or 1, e.g. motion; its average is the share of the time it was 1.</param>
+/// <param name="MinAt">Local time of the lowest value, with its date: the 24 hours span two days.</param>
+/// <param name="MaxAt">Local time of the highest value, with its date.</param>
 /// <param name="Coverage">Share of the 24 hours the reading was received in, from 0 to 1.</param>
 /// <param name="PreviousAverage">The average of the 24 hours before.</param>
 /// <param name="ZScore">How unusual the average is compared with the earlier periods, in their typical spread; null without enough history.</param>
@@ -36,9 +38,9 @@ public sealed record SeriesFacts(
     bool IsFlag,
     double Average,
     double Min,
-    TimeOnly MinAt,
+    DateTime MinAt,
     double Max,
-    TimeOnly MaxAt,
+    DateTime MaxAt,
     double Coverage,
     double? PreviousAverage,
     double? BaselineAverage,

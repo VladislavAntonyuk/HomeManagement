@@ -39,8 +39,8 @@ public class DailyAnalyzerTests
         Assert.False(series.IsUnusual);
         Assert.Equal(5, series.Average, 1);
         Assert.Equal(0, series.Min, 1);
-        Assert.Equal(new TimeOnly(0, 0), series.MinAt);
-        Assert.Equal(new TimeOnly(12, 0), series.MaxAt);
+        Assert.Equal(new DateTime(2026, 11, 30, 0, 0, 0), series.MinAt);
+        Assert.Equal(new DateTime(2026, 11, 30, 12, 0, 0), series.MaxAt);
         Assert.Equal(6, series.PreviousAverage!.Value, 1);
         Assert.Equal(1, series.Coverage, 2);
         Assert.Equal(7, facts.BaselineDays);
@@ -188,6 +188,30 @@ public class DailyAnalyzerTests
                 new PresenceFacts("fridge", TimeSpan.FromHours(4), 2, true)
             ],
             facts.Presence);
+    }
+
+    [Fact]
+    public void Analyze_FewMinutesOfData_IsNotUnusualAndHasNoForecast()
+    {
+        // A week of rare motion, then a camera that sent only 15 minutes of motion before it went offline.
+        var (start, _) = DailyAnalyzer.DayRange(Day, Kyiv);
+        var buckets = Enumerable.Range(1, 7)
+            .SelectMany(d => DayOf(Day.AddDays(-d), hour => hour == 14 ? 1 : 0, series: "motion", deviceId: "camera"))
+            .Concat(DayOf(Day, _ => 1, series: "motion", deviceId: "camera").Where(x => x.StartUtc >= start.AddHours(18) && x.StartUtc < start.AddHours(18).AddMinutes(15)))
+            .Concat(Enumerable.Range(0, 8).SelectMany(d => DayOf(Day.AddDays(d - 7), hour => d == 7 && hour >= 18 ? 19 : -3)))
+            .Where(x => x.DeviceId == "camera" || x.StartUtc < start || x.StartUtc >= start.AddHours(18))
+            .ToList();
+
+        var series = Analyze(buckets).Series;
+
+        var motion = series.Single(x => x.Name == "motion");
+        Assert.Equal(1, motion.Average);
+        Assert.False(motion.IsUnusual);
+        Assert.Null(motion.ZScore);
+        // The outdoor sensor brought indoors at 18:00 has a quarter of the day: still assessed, so its jump is unusual.
+        var temperature = series.Single(x => x.Name == "temperature");
+        Assert.True(temperature.IsUnusual);
+        Assert.NotNull(temperature.Forecast);
     }
 
     [Fact]

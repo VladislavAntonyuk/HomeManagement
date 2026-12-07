@@ -63,7 +63,7 @@ public static class FactsText
         [
             series.IsFlag
                 ? $"{series.Device} › {series.Name}: active {Format(series.Average)} of the time"
-                : $"{series.Device} › {series.Name}: lowest {Format(series.Min)} at {Time(series.MinAt)}, highest {Format(series.Max)} at {Time(series.MaxAt)}, average {Format(series.Average)}"
+                : $"{series.Device} › {series.Name}: {Extremes(series, Format)}, average {Format(series.Average)}"
         ];
 
         if (series.IsUnusual)
@@ -103,6 +103,19 @@ public static class FactsText
 
         return string.Join("; ", parts);
     }
+
+    /// <summary>
+    /// The lowest and the highest value in the order they happened, with their dates, e.g. highest 7.08 °C at 20:00 on 6 December, then lowest -16.3 °C at 03:45 on 7 December.
+    /// The 24 hours span two days, so a time alone is ambiguous, and a small model tells the values in the order they are written.
+    /// </summary>
+    private static string Extremes(SeriesFacts series, Func<double, string> format)
+    {
+        var lowest = $"lowest {format(series.Min)} at {When(series.MinAt)}";
+        var highest = $"highest {format(series.Max)} at {When(series.MaxAt)}";
+        return series.MaxAt < series.MinAt ? $"{highest}, then {lowest}" : $"{lowest}, then {highest}";
+    }
+
+    private static string When(DateTime local) => local.ToString("HH:mm 'on' d MMMM", CultureInfo.InvariantCulture);
 
     private static string Event(EventFacts events)
     {

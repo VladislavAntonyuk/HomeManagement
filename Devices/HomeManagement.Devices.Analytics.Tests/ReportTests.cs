@@ -17,10 +17,10 @@ public sealed class ReportTests : IDisposable
         To,
         7,
         [
-            new SeriesFacts("Outdoor", "temperature", "°C", false, -3.41, -6.93, new TimeOnly(8, 5), -2.1, new TimeOnly(14, 25), 1, -6.17, -7.69, 0.5, new SeriesForecast(-0.28, -3.32, 2.6), null, []),
-            new SeriesFacts("Outdoor", "humidity", "%", false, 91.5, 80.3, new TimeOnly(14, 0), 98.8, new TimeOnly(6, 35), 1, 89.7, 90, 0.5, null, null, []),
-            new SeriesFacts("Bluetti", "dcInputPower", "W", false, 47.7, 0, new TimeOnly(15, 25), 370, new TimeOnly(9, 55), 0.5, 175, 90, -0.5, null, 0.85, []),
-            new SeriesFacts("LiveCamera", "Get Motion", "", true, 0.05, 0, new TimeOnly(8, 0), 1, new TimeOnly(8, 0), 1, 0.04, 0.04, 0.3, null, null, [])
+            new SeriesFacts("Outdoor", "temperature", "°C", false, -3.41, -6.93, At(8, 5), -2.1, At(14, 25), 1, -6.17, -7.69, 0.5, new SeriesForecast(-0.28, -3.32, 2.6), null, []),
+            new SeriesFacts("Outdoor", "humidity", "%", false, 91.5, 80.3, At(14, 0), 98.8, At(6, 35), 1, 89.7, 90, 0.5, null, null, []),
+            new SeriesFacts("Bluetti", "dcInputPower", "W", false, 47.7, 0, At(15, 25), 370, At(9, 55), 0.5, 175, 90, -0.5, null, 0.85, []),
+            new SeriesFacts("LiveCamera", "Get Motion", "", true, 0.05, 0, At(8, 0), 1, At(8, 0), 1, 0.04, 0.04, 0.3, null, null, [])
         ],
         [new StateFacts("Bluetti", "charging", 38, [new StateDuration("false", TimeSpan.FromMinutes(1089)), new StateDuration("true", TimeSpan.FromMinutes(351))])],
         [
@@ -30,6 +30,11 @@ public sealed class ReportTests : IDisposable
         [new PresenceFacts("Fridge", TimeSpan.FromHours(24), 0, true), new PresenceFacts("Lamp", TimeSpan.FromMinutes(20), 1, false)]);
 
     private readonly CultureInfo _uiCulture = CultureInfo.CurrentUICulture;
+
+    /// <summary>
+    /// A local time within the 24 hours from 08:00 on 3 December: one before 08:00 is on 4 December.
+    /// </summary>
+    private static DateTime At(int hour, int minute) => From.Date.AddDays(hour < From.Hour ? 1 : 0).AddHours(hour).AddMinutes(minute);
 
     public ReportTests()
     {
@@ -47,8 +52,8 @@ public sealed class ReportTests : IDisposable
         Assert.Equal(
             [
                 "⚠ unusual; Frigate › Detection: 28 times; usually 0 a day; most at 14:00; label=person ×28",
-                "Outdoor › temperature: lowest -6.93 °C at 08:05, highest -2.1 °C at 14:25, average -3.41 °C; higher than the previous 24 h (-6.17 °C); forecast for the next 24 h: from -3.32 °C to 2.6 °C, average -0.28 °C",
-                "Bluetti › dcInputPower: lowest 0 W at 15:25, highest 370 W at 09:55, average 47.7 W; lower than the previous 24 h (175 W); energy 0.85 kWh; data for 50% of the 24 h",
+                "Outdoor › temperature: lowest -6.93 °C at 08:05 on 3 December, then highest -2.1 °C at 14:25 on 3 December, average -3.41 °C; higher than the previous 24 h (-6.17 °C); forecast for the next 24 h: from -3.32 °C to 2.6 °C, average -0.28 °C",
+                "Bluetti › dcInputPower: highest 370 W at 09:55 on 3 December, then lowest 0 W at 15:25 on 3 December, average 47.7 W; lower than the previous 24 h (175 W); energy 0.85 kWh; data for 50% of the 24 h",
                 "Fridge: offline the whole time"
             ],
             keyFacts.Lines);
@@ -59,9 +64,9 @@ public sealed class ReportTests : IDisposable
     public void All_HasEveryFact()
         => Assert.Equal(
             [
-                "Outdoor › temperature: lowest -6.93 °C at 08:05, highest -2.1 °C at 14:25, average -3.41 °C; higher than the previous 24 h (-6.17 °C); forecast for the next 24 h: from -3.32 °C to 2.6 °C, average -0.28 °C",
-                "Outdoor › humidity: lowest 80.3% at 14:00, highest 98.8% at 06:35, average 91.5%; higher than the previous 24 h (89.7%)",
-                "Bluetti › dcInputPower: lowest 0 W at 15:25, highest 370 W at 09:55, average 47.7 W; lower than the previous 24 h (175 W); energy 0.85 kWh; data for 50% of the 24 h",
+                "Outdoor › temperature: lowest -6.93 °C at 08:05 on 3 December, then highest -2.1 °C at 14:25 on 3 December, average -3.41 °C; higher than the previous 24 h (-6.17 °C); forecast for the next 24 h: from -3.32 °C to 2.6 °C, average -0.28 °C",
+                "Outdoor › humidity: lowest 80.3% at 14:00 on 3 December, then highest 98.8% at 06:35 on 4 December, average 91.5%; higher than the previous 24 h (89.7%)",
+                "Bluetti › dcInputPower: highest 370 W at 09:55 on 3 December, then lowest 0 W at 15:25 on 3 December, average 47.7 W; lower than the previous 24 h (175 W); energy 0.85 kWh; data for 50% of the 24 h",
                 "LiveCamera › Get Motion: active 5% of the time; higher than the previous 24 h (4%)",
                 "⚠ unusual; Frigate › Detection: 28 times; usually 0 a day; most at 14:00; label=person ×28",
                 "Doorbell › Ring: 2 times; usually 2 a day; most at 09:00",
@@ -124,7 +129,7 @@ public sealed class ReportTests : IDisposable
         var instructions = AiReportWriter.BuildInstructions(From, To, FactsText.Key(Facts), null);
 
         Assert.Contains($"in {language}.", instructions);
-        Assert.Contains("from 03.12 08:00 to 04.12 08:00", instructions);
+        Assert.Contains("from 3 December 08:00 to 4 December 08:00", instructions);
     }
 
     private static AiReportWriter Writer(IChatClient client, LlmOptions? options = null)

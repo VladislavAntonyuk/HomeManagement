@@ -19,12 +19,14 @@ The module never sends anything anywhere: it only offers values, and workflows d
    Event actions, such as Frigate detections, are kept as they come, and so are online and offline changes.
    The `info` heartbeat and ids, links and settings are not kept.
    Readings are written to SQLite once a minute, in `~/.local/share/HomeManagement.Analytics/analytics.db`, and kept for 180 days.
-3. Every day at `Analytics:ReportTime`, 08:00 by default, the module computes the facts of the last 24 hours: average, minimum and maximum of each reading, the energy of power readings, how the 24 hours compare with the same 24 hours of the 7 days before, hours far from the usual, events, state durations and offline devices.
+3. Every day at `Analytics:ReportTime`, 04:00 by default, the module computes the facts of the last 24 hours: average, minimum and maximum of each reading, the energy of power readings, how the 24 hours compare with the same 24 hours of the 7 days before, hours far from the usual, events, state durations and offline devices.
    Earlier periods with less than half the data of the reported one, e.g. the one the module was installed in, are left out of the comparison.
+   A reading with data for less than a quarter of the 24 hours, e.g. from a device that was offline most of the day, is not called unusual and gets no forecast, because a few minutes say nothing about the day.
    It forecasts the next 24 hours of temperatures with Holt's linear trend method; power and motion follow the sun and the people, so they get no forecast.
    The numbers are computed in code, because a small model gets arithmetic wrong.
    After a start that missed the report time, the missed report is written right away.
 4. The model gets the key facts as lines of text (`FactsText`): what is unusual, temperatures with the forecast, energy and offline devices, in that order.
+   The lowest and the highest value come in the order they happened, with their dates, because the 24 hours span two days and the model tells them in the order it reads them.
    Every number has its unit and every value its label, e.g. `highest 98.8%`, because a small model takes a bare number for whatever it is asked about; given raw JSON, it read the outdoor humidity of 98.8 as a temperature of 98.8 °C.
    A model of about a billion parameters retells its input from top to bottom rather than choosing from it, so it gets only what the report should tell, and its instructions ask only for the kinds of facts the day has.
    The lines are in English, which small models read best; the model writes in the language of `Analytics:Culture`.
@@ -38,9 +40,9 @@ The facts the model gets look like this:
 
 ```text
 • ⚠ unusual; Frigate › Detection: 28 times; usually 0 a day; most at 14:00; camera=garden ×28, label=person ×28
-• Indoor Temperature And Humidity › temperature: lowest 9.99 °C at 14:35, highest 14 °C at 06:00, average 12.4 °C; lower than the previous 24 h (12.8 °C)
-• Outdoor Temperature And Humidity › temperature: lowest -6.93 °C at 08:05, highest -2.1 °C at 14:25, average -3.41 °C; higher than the previous 24 h (-6.17 °C); forecast for the next 24 h: from -3.32 °C to 2.6 °C, average -0.28 °C
-• Bluetti › acOutputPower: lowest 0 W at 16:15, highest 1202 W at 07:45, average 80.5 W; lower than the previous 24 h (164 W); energy 1.57 kWh
+• Outdoor Temperature And Humidity › temperature: highest 7.08 °C at 20:00 on 6 December, then lowest -16.3 °C at 03:45 on 7 December, average -13.5 °C; lower than the previous 24 h (-3.98 °C); forecast for the next 24 h: from -10.1 °C to 2.23 °C, average -6.98 °C
+• Indoor Temperature And Humidity › temperature: highest 14.2 °C at 08:50 on 6 December, then lowest 11.2 °C at 16:35 on 6 December, average 12.7 °C; lower than the previous 24 h (15 °C)
+• Bluetti › acOutputPower: lowest 0 W at 04:30 on 6 December, then highest 31 W at 18:50 on 6 December, average 11.6 W; lower than the previous 24 h (12 W); energy 0.26 kWh
 • Fridge: offline the whole time
 ```
 
@@ -56,7 +58,7 @@ Readings are written once a minute, so the latest minute is not in it yet.
 
 A workflow on the hub sends the report, like any other device value:
 
-- Trigger: **Time of day**, after 08:05, a few minutes after `Analytics:ReportTime`, because the model takes about a minute.
+- Trigger: **Time of day** when you wake up, e.g. 07:00; any time after 04:05 works, because the report is written at `Analytics:ReportTime` and the model takes about a minute.
 - Step 1: **Run device action** **Analytics › Report**, which returns the latest report.
 - Step 2: **Notify** with the message `{LastStep.Message}`; the report has no title or date unless the model writes one, so add them to the message if wanted.
 
@@ -67,7 +69,8 @@ The comparison with earlier days, unusual values and the forecast need at least 
 
 `appsettings.json`, or `appsettings.Development.json`, which is not committed and which `deploy.ps1` deploys instead when it exists:
 
-- `Analytics:ReportTime`: local time the report of the last 24 hours is written, `08:00` by default, in `Analytics:TimeZoneId`.
+- `Analytics:ReportTime`: local time the report of the last 24 hours is written, in `Analytics:TimeZoneId`, `04:00` by default.
+  That is early enough for a morning notification at any time, and the clocks change at 03:00, so 04:00 happens exactly once every day, in winter and in summer.
 - `Analytics:Culture`: language the model is asked to write in, `en-US` by default.
   `uk-UA` works too, but small models write poor Ukrainian, so the analysis is clearer in English.
 - `Analytics:BaselineDays`: how many earlier days a day is compared with, 7 by default.

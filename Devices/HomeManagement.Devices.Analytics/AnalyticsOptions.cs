@@ -17,7 +17,7 @@ public sealed class AnalyticsOptions
     /// <summary>
     /// Local time the report of the previous day is sent at.
     /// </summary>
-    public TimeOnly ReportTime { get; set; } = new(8, 0);
+    public TimeOnly ReportTime { get; set; } = new(4, 0);
 
     /// <summary>
     /// Language of the report, e.g. uk-UA or en-US.

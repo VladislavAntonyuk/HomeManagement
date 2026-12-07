@@ -38,6 +38,12 @@ public sealed class DailyAnalyzer(IDbContextFactory<AnalyticsDbContext> dbContex
     /// </summary>
     private const double MinComparableCoverage = 0.5;
 
+    /// <summary>
+    /// A reading with less data than this share of the 24 hours, e.g. a device that was offline most of the day, is not called unusual and gets no forecast:
+    /// a few minutes say nothing about the day, e.g. 15 minutes of motion while someone walks past the camera.
+    /// </summary>
+    private const double MinAssessedCoverage = 0.25;
+
     private const int MaxDeviationsPerSeries = 2;
 
     private static readonly TimeSpan MinStateDuration = TimeSpan.FromMinutes(5);
@@ -163,8 +169,10 @@ public sealed class DailyAnalyzer(IDbContextFactory<AnalyticsDbContext> dbContex
             var typicalRange = history.Count > 0 ? history.Average(x => x.Max - x.Min) : current.Max - current.Min;
 
             double? baselineAverage = history.Count > 0 ? history.Average(x => x.Average) : null;
+            var coverage = Math.Min(1, current.Buckets / expectedBuckets);
+            var assessed = coverage >= MinAssessedCoverage;
             double? zScore = null;
-            if (history.Count >= MinHistoryDays)
+            if (assessed && history.Count >= MinHistoryDays)
             {
                 var spread = Spread(StandardDeviation(history.Select(x => x.Average)), typicalRange, baselineAverage!.Value);
                 zScore = (current.Average - baselineAverage.Value) / spread;
@@ -181,16 +189,16 @@ public sealed class DailyAnalyzer(IDbContextFactory<AnalyticsDbContext> dbContex
                 isFlag,
                 Round(current.Average),
                 Round(current.Min),
-                TimeOnly.FromDateTime(current.MinAtLocal),
+                current.MinAtLocal,
                 Round(current.Max),
-                TimeOnly.FromDateTime(current.MaxAtLocal),
-                Round(Math.Min(1, current.Buckets / expectedBuckets)),
+                current.MaxAtLocal,
+                Round(coverage),
                 periods.TryGetValue(1, out var previous) ? Round(previous.Average) : null,
                 Round(baselineAverage),
                 Round(zScore),
-                unit == Units.Celsius ? Forecast(sequence.Select(x => x.Value).ToList()) : null,
+                assessed && unit == Units.Celsius ? Forecast(sequence.Select(x => x.Value).ToList()) : null,
                 unit == Units.Watt && current.Average >= 0 ? Round(current.EnergyWh / 1000) : null,
-                isFlag ? [] : FindDeviations(current, history, typicalRange)));
+                assessed && !isFlag ? FindDeviations(current, history, typicalRange) : []));
         }
 
         // The unusual readings first, so they survive when the report is shortened; then what a person asks first: temperatures and energy.
