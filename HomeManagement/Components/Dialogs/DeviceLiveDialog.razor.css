@@ -1,0 +1,104 @@
+.device-live {
+    min-height: 4rem;
+}
+
+.device-live-lines {
+    display: flex;
+    flex-direction: column;
+    gap: 0.125rem;
+    max-height: 60vh;
+    margin: 0;
+    overflow: auto;
+    font-size: 0.9375rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.device-live-lines > div {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.25rem 0.5rem;
+    border-radius: 8px;
+}
+
+.device-live-lines > div:nth-child(odd) {
+    background: color-mix(in srgb, var(--mud-palette-text-primary) 4%, transparent);
+}
+
+.device-live-lines dt {
+    color: var(--mud-palette-text-secondary);
+    overflow-wrap: anywhere;
+}
+
+.device-live-lines dd {
+    margin: 0;
+    font-weight: 600;
+    text-align: right;
+    overflow-wrap: anywhere;
+}
+
+.device-live-lines dd.device-live-text {
+    font-weight: 400;
+    text-align: left;
+}
+
+.device-live-lines > div.device-live-changed dd {
+    color: var(--mud-palette-info);
+    transition: color 0.3s;
+}
+
+.device-live-lines > div.device-live-changed {
+    animation: device-live-flash 1.5s ease-out;
+}
+
+@keyframes device-live-flash {
+    from {
+        background: color-mix(in srgb, var(--mud-palette-info) 28%, transparent);
+    }
+}
+
+.device-live-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    width: 100%;
+    padding-left: 0.5rem;
+}
+
+.device-live-indicator {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
+}
+
+.device-live-dot {
+    flex: 0 0 auto;
+    width: 0.625rem;
+    height: 0.625rem;
+    border-radius: 50%;
+    background: var(--mud-palette-text-disabled);
+}
+
+.device-live-dot-on {
+    background: var(--mud-palette-success);
+    animation: device-live-pulse 2s ease-in-out infinite;
+}
+
+@keyframes device-live-pulse {
+    0%, 100% {
+        box-shadow: 0 0 0 0 color-mix(in srgb, var(--mud-palette-success) 60%, transparent);
+    }
+
+    50% {
+        box-shadow: 0 0 0 0.375rem transparent;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .device-live-dot-on,
+    .device-live-lines > div.device-live-changed {
+        animation: none;
+    }
+}

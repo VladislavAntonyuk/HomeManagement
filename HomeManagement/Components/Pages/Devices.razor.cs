@@ -27,6 +27,14 @@ public partial class Devices(
         Position = DialogPosition.Center
     };
 
+    private static readonly DialogOptions LiveOptions = new()
+    {
+        FullWidth = true,
+        MaxWidth = MaxWidth.Small,
+        Position = DialogPosition.Center,
+        CloseOnEscapeKey = true
+    };
+
     private readonly HashSet<int> _runningActions = [];
     // Devices such as Frigate register many actions; only the first ones are shown until the user asks for all.
     private const int CollapsedActionCount = 6;
@@ -156,6 +164,13 @@ public partial class Devices(
 
     private async Task RunActionAsync(Device device, DeviceAction action)
     {
+        // A Get action reads state the device keeps reporting, so it opens a view that follows the value until closed.
+        if (action.CommandType == HomeManagement.Shared.CommandType.Get)
+        {
+            await ShowLiveAsync(device, action);
+            return;
+        }
+
         if (!_runningActions.Add(action.Id))
         {
             return;
@@ -170,6 +185,18 @@ public partial class Devices(
         {
             _runningActions.Remove(action.Id);
         }
+    }
+
+    private async Task ShowLiveAsync(Device device, DeviceAction action)
+    {
+        var parameters = new DialogParameters<DeviceLiveDialog>
+        {
+            { x => x.Device, device },
+            { x => x.Action, action }
+        };
+        var title = $"{device.Name} · {DisplayFormatter.FormatActionName(action.Action)}";
+        var dialog = await dialogService.ShowAsync<DeviceLiveDialog>(title, parameters, LiveOptions);
+        await dialog.Result;
     }
 
     private async Task EditAsync(Device device)

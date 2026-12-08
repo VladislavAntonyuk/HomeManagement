@@ -51,6 +51,9 @@
   <data name="Common_Cancel" xml:space="preserve">
     <value>Cancel</value>
   </data>
+  <data name="Common_Close" xml:space="preserve">
+    <value>Close</value>
+  </data>
   <data name="Common_ConfirmDelete" xml:space="preserve">
     <value>Confirm delete</value>
   </data>
@@ -116,6 +119,9 @@
   </data>
   <data name="Common_Title" xml:space="preserve">
     <value>Title</value>
+  </data>
+  <data name="DeviceLive_Subtitle" xml:space="preserve">
+    <value>Live: updates as soon as {0} reports</value>
   </data>
   <data name="Device_Deleted" xml:space="preserve">
     <value>Deleted &apos;{0}&apos;.</value>

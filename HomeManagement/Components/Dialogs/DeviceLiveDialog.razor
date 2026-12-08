@@ -1,0 +1,53 @@
+@using HomeManagement.Application
+
+<MudDialog>
+    <TitleContent>
+        <DialogTitle Icon="@Icons.Material.Rounded.Sensors" Accent="Color.Info" Title="@DialogReference.Title"
+                     Subtitle="@string.Format(Strings.DeviceLive_Subtitle, Device.Name)" />
+    </TitleContent>
+    <DialogContent>
+        <div class="device-live" aria-live="polite">
+            @if (_result is null)
+            {
+                <MudProgressLinear Indeterminate="true" Color="Color.Info" />
+            }
+            else if (!_result.IsSuccess)
+            {
+                <MudAlert Severity="@(_result.Status == OperationStatus.Unavailable ? Severity.Warning : Severity.Error)" Dense="true">@_result.Message</MudAlert>
+            }
+            else
+            {
+                <dl class="device-live-lines">
+                    @foreach (var line in _lines)
+                    {
+                        <div @key="line" class="@(IsChanged(line) ? "device-live-changed" : null)">
+                            @if (line.Label is { } label)
+                            {
+                                <dt>@label</dt>
+                                <dd>@line.Value</dd>
+                            }
+                            else
+                            {
+                                <dd class="device-live-text">@line.Value</dd>
+                            }
+                        </div>
+                    }
+                </dl>
+            }
+        </div>
+    </DialogContent>
+    <DialogActions>
+        <div class="device-live-footer">
+            <span class="device-live-indicator">
+                <span class="device-live-dot @(IsLive ? "device-live-dot-on" : null)"></span>
+                @if (_updatedAtUtc is { } updatedAt)
+                {
+                    <MudText Typo="Typo.caption" Class="mud-text-secondary" title="@updatedAt.ToLocalTime().ToString("G")">
+                        @string.Format(Strings.Widgets_Updated, DisplayFormatter.FormatAgo(updatedAt, Now))
+                    </MudText>
+                }
+            </span>
+            <MudButton Variant="Variant.Text" OnClick="Close">@Strings.Common_Close</MudButton>
+        </div>
+    </DialogActions>
+</MudDialog>
