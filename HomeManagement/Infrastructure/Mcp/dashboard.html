@@ -85,6 +85,10 @@
         .result.success { color: var(--color-text-success); }
         .result.error { color: var(--color-text-danger); }
         .empty { color: var(--color-text-secondary); font-size: 13px; }
+        .result.confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; max-height: none; }
+        .confirm-buttons { display: inline-flex; gap: 6px; }
+        button.primary { background: var(--color-ring-primary); border-color: var(--color-ring-primary); color: #fff; }
+        button.primary:hover:not(:disabled) { filter: brightness(1.1); }
     </style>
 </head>
 <body>
@@ -208,7 +212,38 @@
             container.textContent = message;
         }
 
-        async function runOperation(button, resultContainer, toolName, args, refreshAfter) {
+        // Commands that change the house are confirmed here, so a misclick does not run them;
+        // the sandboxed frame cannot open window.confirm.
+        function confirmInline(container, message) {
+            return new Promise(resolve => {
+                const ok = element("button", "primary", "Confirm");
+                const cancel = element("button", null, "Cancel");
+                ok.type = cancel.type = "button";
+                const done = value => {
+                    container.className = "result";
+                    container.replaceChildren();
+                    resolve(value);
+                };
+                ok.addEventListener("click", () => done(true));
+                cancel.addEventListener("click", () => done(false));
+                const buttons = element("span", "confirm-buttons");
+                buttons.append(ok, cancel);
+                container.className = "result confirm";
+                container.replaceChildren(element("span", null, message), buttons);
+                ok.focus();
+            });
+        }
+
+        async function runOperation(button, resultContainer, toolName, args, refreshAfter, confirmMessage) {
+            if (confirmMessage) {
+                button.disabled = true;
+                const confirmed = await confirmInline(resultContainer, confirmMessage);
+                button.disabled = false;
+                if (!confirmed) {
+                    return;
+                }
+            }
+
             button.disabled = true;
             const label = button.textContent;
             button.textContent = label + "...";
@@ -288,7 +323,11 @@
                 for (const action of device.actions ?? []) {
                     const button = element("button", null, action.name);
                     button.type = "button";
-                    button.addEventListener("click", () => runOperation(button, result, "run_action", { deviceName: device.name, action: action.name }, false));
+                    // Get and Event actions only read the last value; any other action sends a command to the device.
+                    const readsValue = action.commandType === "Get" || action.commandType === "Event";
+                    button.addEventListener("click", () => runOperation(
+                        button, result, "run_action", { deviceName: device.name, action: action.name }, false,
+                        readsValue ? null : `Run "${action.name}" on ${device.name}?`));
                     actions.append(button);
                 }
                 if (!device.actions?.length) {
@@ -344,7 +383,8 @@
 
                 const run = element("button", null, "Run now");
                 run.type = "button";
-                run.addEventListener("click", () => runOperation(run, result, "run_workflow", { name: workflow.name }, true));
+                run.addEventListener("click", () => runOperation(
+                    run, result, "run_workflow", { name: workflow.name }, true, `Run workflow "${workflow.name}" now?`));
 
                 actions.append(toggle, run);
                 item.append(actions, result);
