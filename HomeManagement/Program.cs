@@ -77,7 +77,7 @@ app.MapMcp("/mcp")
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode()
     .WithBrowserOptions(options => options.AddAutoPause())
-    .RequireHost([AppHosts.MainHost, .. builder.Configuration.GetSection("UiHosts").Get<string[]>() ?? []]);
+    .RequireHost(AppHosts.GetUiHosts(builder.Configuration));
 
 app.MapReverseProxy();
 

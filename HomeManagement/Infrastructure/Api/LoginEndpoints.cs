@@ -33,7 +33,7 @@ public static class LoginEndpoints
                 };
                 await context.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, principal, props);
 
-                return Results.Redirect(NormalizeReturnUrl(returnUrl));
+                return Results.Redirect(NormalizeReturnUrl(returnUrl, context.Request.Host.Host));
             }
 
             var redirect = $"/Account/Login?error=1&username={Uri.EscapeDataString(username)}"
@@ -48,7 +48,7 @@ public static class LoginEndpoints
         });
     }
 
-    private static string NormalizeReturnUrl(string? returnUrl)
+    private static string NormalizeReturnUrl(string? returnUrl, string requestHost)
     {
         if (string.IsNullOrWhiteSpace(returnUrl))
         {
@@ -63,7 +63,8 @@ public static class LoginEndpoints
 
         if (Uri.TryCreate(returnUrl, UriKind.Absolute, out var uri)
             && uri.Scheme is "http" or "https"
-            && AppHosts.IsMainHostOrSubdomain(uri.Host))
+            // The same host on another port, e.g. Frigate at http://192.168.50.151:8080 after signing in at http://192.168.50.151.
+            && uri.Host.Equals(requestHost, StringComparison.OrdinalIgnoreCase))
         {
             return uri.ToString();
         }

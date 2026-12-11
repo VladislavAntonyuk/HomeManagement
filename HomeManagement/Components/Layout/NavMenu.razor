@@ -16,7 +16,7 @@
         <MudNavLink Href="/workflows" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Rounded.AccountTree">@Strings.Nav_Workflows</MudNavLink>
 
         <MudText Typo="Typo.overline" Class="nav-section mud-text-secondary">@Strings.Nav_Apps</MudText>
-        <MudNavLink Href="@($"{_baseUri.Scheme}://cameras.{_baseUri.Host}/")" Match="NavLinkMatch.Prefix" Target="_blank" Icon="@Icons.Material.Rounded.Videocam">
+        <MudNavLink Href="@_frigateUrl" Match="NavLinkMatch.Prefix" Target="_blank" Icon="@Icons.Material.Rounded.Videocam">
             <span class="nav-external">@Strings.Nav_IpCameras <MudIcon Icon="@Icons.Material.Rounded.OpenInNew" Size="Size.Small" /></span>
         </MudNavLink>
     </MudNavMenu>

@@ -11,13 +11,14 @@ public static class LiveCameraExtensions
 
         builder.Services.AddReverseProxy()
             .LoadFromConfig(builder.Configuration.GetSection("ReverseProxy"))
+            .AddConfigFilter<UiHostsPortConfigFilter>()
             .AddServiceDiscoveryDestinationResolver();
 
         // The camera module is a device on the broker: the hub reaches Frigate only through it, like any other device.
         builder.Services.AddCameras(options =>
         {
             options.StreamKey = builder.Configuration["Auth:StreamKey"] ?? string.Empty;
-            options.FrigatePublicUrl = $"http://{AppHosts.CamerasHost}";
+            options.FrigatePublicUrl = $"http://{AppHosts.MainHost}:{AppHosts.FrigatePort}";
             builder.Configuration.GetSection("Cameras").Bind(options);
         });
     }

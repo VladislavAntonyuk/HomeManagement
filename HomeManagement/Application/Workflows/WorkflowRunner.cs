@@ -16,7 +16,7 @@ public record WorkflowExecutionResult(int ExecutedSteps, IReadOnlyList<string> E
 public partial class WorkflowRunner(
     IDbContextFactory<HomeManagementDbContext> dbContextFactory,
     DeviceActionExecutor deviceActionExecutor,
-    INotificationSender notificationSender,
+    NotificationDispatcher notifications,
     ILogger<WorkflowRunner> logger)
 {
     private const string LastStepPrefix = "LastStep.";
@@ -120,9 +120,9 @@ public partial class WorkflowRunner(
 
     private async Task<StepOutcome> NotifyAsync(NotifyStep step, IReadOnlyDictionary<string, string?> placeholders, CancellationToken token)
     {
-        var payload = $"{step.Title}{Environment.NewLine}{RenderTemplate(step.MessageTemplate, placeholders)}";
-        var result = await notificationSender.SendAsync(payload, token);
-        Dictionary<string, string?> values = new() { ["Message"] = payload };
+        var message = RenderTemplate(step.MessageTemplate, placeholders);
+        var result = await notifications.SendAsync(step.Title, message, token);
+        Dictionary<string, string?> values = new() { ["Message"] = $"{step.Title}{Environment.NewLine}{message}" };
 
         return result.IsSuccess
             ? new StepSucceeded(values)

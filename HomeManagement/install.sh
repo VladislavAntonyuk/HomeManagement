@@ -29,7 +29,8 @@ Group=$(id -gn)
 # Port 80 without running as root.
 AmbientCapabilities=CAP_NET_BIND_SERVICE
 WorkingDirectory=$target/
-ExecStart=$dotnet_path $target/$name.dll --urls http://+:80
+# Port 8080 serves Frigate by IP, see the ReverseProxy route in appsettings.json.
+ExecStart=$dotnet_path $target/$name.dll --urls http://+:80;http://+:8080
 Restart=on-failure
 RestartSec=10
 
@@ -37,36 +38,9 @@ RestartSec=10
 WantedBy=multi-user.target
 EOF
 
-# Publishes cameras.home-management.local for the Frigate UI; see publish-cameras-mdns.sh.
-if ! command -v avahi-publish-address > /dev/null; then
-    sudo apt-get update
-    sudo apt-get install -y avahi-utils
-fi
-sudo install -m 755 "$staging/publish-cameras-mdns.sh" /usr/local/bin/publish-cameras-mdns.sh
-
-sudo tee /etc/systemd/system/avahi-cameras.service > /dev/null <<EOF
-[Unit]
-Description=Publish cameras.home-management.local mDNS record
-After=avahi-daemon.service network-online.target
-Wants=network-online.target
-Requires=avahi-daemon.service
-
-[Service]
-Type=simple
-ExecStart=/usr/local/bin/publish-cameras-mdns.sh
-Restart=always
-RestartSec=3
-
-[Install]
-WantedBy=multi-user.target
-EOF
-
 sudo systemctl daemon-reload
-sudo systemctl enable avahi-cameras
-sudo systemctl restart avahi-cameras
 sudo systemctl stop "$service" 2>/dev/null || true
 rm -rf "$target"
 mv "$staging" "$target"
 sudo systemctl enable --now "$service"
 systemctl status "$service" --no-pager
-systemctl status avahi-cameras --no-pager

@@ -372,3 +372,6 @@ Devices/ESP8266/**/Config.h
 Devices/ESP32/**/Config.h
 Devices/HomeManagement.Devices.Fridge/Config.cs
 /Devices/HomeManagement.Devices.Analytics/appsettings.Development.json
+
+# ntfy users and token for tools/docker-compose.yml - keep ntfy.env.example tracked instead
+/tools/ntfy.env

@@ -5,7 +5,7 @@ It talks to devices only through the MQTT broker.
 The device protocol is in [DeviceProtocol.md](DeviceProtocol.md).
 
 It runs on an Orange Pi as the `home-management` systemd service and is reachable at `http://home-management.local`.
-The IP camera UI (Frigate) is served through the hub at `http://cameras.home-management.local`.
+The IP camera UI (Frigate) is served through the hub at `http://home-management.local:8080`, see [Cameras](#cameras).
 
 ## Deploy
 
@@ -40,65 +40,60 @@ cd ~/Projects/HomeManagement
 ~/.dotnet/dotnet HomeManagement.dll --urls http://+:5000
 ```
 
-## Cameras subdomain
+## Notifications
 
-The hub's own name, `home-management.local`, is published by Avahi automatically.
-The `cameras.home-management.local` subdomain is not, so each kind of client needs a step below.
+A workflow's Notify step sends its title and message to every configured channel at once.
+The step fails if any channel fails, and its error names each one that did.
 
-### On the Orange Pi
+- Telegram: the `TelegramSettings` section, `Token` and `ChatId`.
+- Phone push through the [ntfy](https://ntfy.sh) app: the `Ntfy` section, on once it is present.
 
-Nothing to do by hand: every deploy runs `install.sh`, which installs `avahi-utils` when it is missing and writes the `avahi-cameras` systemd service.
-The service runs [publish-cameras-mdns.sh](publish-cameras-mdns.sh), which publishes `cameras.home-management.local` over mDNS with the hub's LAN address.
-So a reinstalled board gets the record back with its first deploy.
+The hub checks the section at start and does not start if `ServerUrl` or `Topic` is missing.
 
-> [!IMPORTANT]
-> The script takes the address from the default route, not from `hostname -I`.
-> When Frigate runs in Docker, the first address there is the Docker bridge `172.17.0.1`, and iOS and Linux clients get an address they cannot reach.
+### ntfy on the hub
 
-The script exits when the address changes, and systemd starts it again with the new one.
+The ntfy server runs on the hub as the `ntfy` service of [tools/docker-compose.yml](../tools/docker-compose.yml), with its data in `~/Projects/ntfy`.
+It is published on the LAN at `http://192.168.50.151:2586`, so the phone gets notifications at home without Tailscale.
+`NTFY_BASE_URL` must be the exact URL the phone subscribes with, because iOS wake-ups are matched by a hash of it.
 
-Check it.
-The address must be the hub's LAN address, not `172.17.0.1`:
+Access is deny-all: the `hub` user may only publish to the `home-management` topic, with a token, and the phone user may only read it.
+For the iPhone, ntfy.sh relays a wake-up through Apple's push service; it gets a hash of the topic URL and the message ID, never the text.
 
-```bash
-avahi-resolve -n cameras.home-management.local
+The users, their access and the hub's token are declared in the compose file, so ntfy creates them at every start and there is nothing to set up by hand.
+Access is in `NTFY_AUTH_ACCESS`; the users' password hashes and the token are secrets, in `tools/ntfy.env` next to the compose file, which is not committed.
+Copy [ntfy.env.example](../tools/ntfy.env.example) to `ntfy.env` and fill it in; a password hash comes from `docker run --rm -it binwiederhier/ntfy user hash`.
+
+The same token goes to `appsettings.Development.json`; then deploy:
+
+```json
+"Ntfy": {
+  "ServerUrl": "http://192.168.50.151:2586",
+  "Topic": "home-management",
+  "AccessToken": "tk_..."
+}
 ```
 
-### On iOS and Android
+On the iPhone, install the ntfy app, set the default server to `http://192.168.50.151:2586`, sign in as the phone user and subscribe to `home-management`.
 
-Nothing to do once the Orange Pi publishes the right address.
-If the page still does not load, turn Wi-Fi off and on to drop the cached address.
+## Cameras
 
-### On Ubuntu
+The Frigate UI is on port 8080 of every address the hub UI answers on, e.g. `http://home-management.local:8080` or `http://192.168.50.151:8080`.
+The IP address also works away from home, through the Tailscale subnet route.
+The hub listens on 8080 (see [install.sh](install.sh)), and the `UiHostsPort` metadata of the Frigate route in `appsettings.json` adds `<UI host>:8080` for the main host and each of `UiHosts`, see [UiHostsPortConfigFilter.cs](Infrastructure/Extensions/UiHostsPortConfigFilter.cs).
+Signing in happens on the same address without the port, and the sign-in cookie is sent to every port of that address.
+Set `Cameras:FrigatePublicUrl` to the address you open Frigate at, so detection snapshot links open there too; it defaults to `http://home-management.local:8080`.
 
-By default, `nss-mdns` (`mdns4_minimal`) does not resolve `.local` names with more than two labels, such as `cameras.home-management.local`.
-Allow them and switch to the full `mdns4` module:
-
-```bash
-printf '.local.\n.local\n' | sudo tee /etc/mdns.allow
-sudo sed -i 's/mdns4_minimal \[NOTFOUND=return\]/mdns4/' /etc/nsswitch.conf
-getent hosts cameras.home-management.local
-```
+The hub's own name, `home-management.local`, is published by Avahi automatically, so there is nothing to set up on the clients.
 
 > [!NOTE]
-> In a virtual machine, set the network adapter to **Bridged** (in VMware: VM → Settings → Network Adapter → Bridged, with "Replicate physical network connection state").
-> With the default NAT network, mDNS multicast does not reach the LAN, so `avahi-resolve` times out and no `.local` name resolves over mDNS.
+> In an Ubuntu virtual machine, set the network adapter to **Bridged** (in VMware: VM → Settings → Network Adapter → Bridged, with "Replicate physical network connection state").
+> With the default NAT network, mDNS multicast does not reach the LAN, so no `.local` name resolves.
 > After switching, restart the network and Avahi, then check the name:
 >
 > ```bash
 > sudo systemctl restart NetworkManager avahi-daemon
-> avahi-resolve -n cameras.home-management.local
+> avahi-resolve -n home-management.local
 > ```
->
-> Remove any `home-management.local` line from `/etc/hosts` in the VM, so the names come from mDNS.
-
-### On Windows
-
-Add the subdomain to the hosts file from an elevated PowerShell, with the hub's LAN address:
-
-```powershell
-Add-Content -Path "$env:windir\System32\drivers\etc\hosts" -Value "`n192.168.50.151  cameras.home-management.local"
-```
 
 ## REST API
 

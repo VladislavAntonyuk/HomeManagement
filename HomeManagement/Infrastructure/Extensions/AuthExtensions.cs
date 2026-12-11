@@ -1,6 +1,7 @@
 ﻿using HomeManagement.Infrastructure.Api;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
+using Yarp.ReverseProxy.Model;
 
 namespace HomeManagement.Infrastructure.Extensions;
 
@@ -14,7 +15,6 @@ public static class AuthExtensions
             .ValidateOnStart();
         var auth = builder.Configuration.GetSection("Auth");
 
-        const string mainHost = AppHosts.MainHost;
         // Cookie authentication for Blazor UI + API key authentication for MCP
         builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
             .AddCookie(o =>
@@ -25,12 +25,9 @@ public static class AuthExtensions
                 o.SlidingExpiration = true;
                 o.ExpireTimeSpan = TimeSpan.FromDays(30);
 
-                o.Cookie.Name = "HomeManagement_Auth";
-                // Allows the session cookie to be valid for both home-management.local and cameras.home-management.local
-                o.Cookie.Domain = $".{mainHost}";
-                // Drops the cookie domain when the app is opened by another host (e.g. Tailscale IP),
-                // otherwise the browser rejects the cookie and login never succeeds
-                o.CookieManager = new HostAwareCookieManager();
+                // Host-only, so it works on any address of the hub; browsers send it to every port of that host, Frigate's included.
+                // Renamed from HomeManagement_Auth, which was set for .home-management.local and would outlive a sign-out here.
+                o.Cookie.Name = "HomeManagement.Auth";
                 o.Cookie.HttpOnly = true;
                 o.Cookie.SameSite = SameSiteMode.Lax;
                 o.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
@@ -45,13 +42,13 @@ public static class AuthExtensions
                         return Task.CompletedTask;
                     }
 
-                    // Redirect to the main host login page if challenged on a subdomain
-                    if (context.Request.Host.Host.EndsWith($".{mainHost}", StringComparison.OrdinalIgnoreCase))
+                    // Frigate on its own port of the hub (e.g. http://192.168.50.151:8080): every path there is proxied,
+                    // so sign in on the same host without the port and come back. The host-only cookie is sent to every port.
+                    if (context.HttpContext.GetEndpoint()?.Metadata.GetMetadata<RouteModel>() is not null)
                     {
-                        var returnUrl = $"{context.Request.Scheme}://{context.Request.Host}{context.Request.Path}{context.Request.QueryString}";
-                        var loginUri = $"{context.Request.Scheme}://{mainHost}/Account/Login?ReturnUrl={Uri.EscapeDataString(returnUrl)}";
-
-                        context.Response.Redirect(loginUri);
+                        var request = context.Request;
+                        var returnUrl = $"{request.Scheme}://{request.Host}{request.PathBase}{request.Path}{request.QueryString}";
+                        context.Response.Redirect($"{request.Scheme}://{request.Host.Host}/Account/Login?ReturnUrl={Uri.EscapeDataString(returnUrl)}");
                         return Task.CompletedTask;
                     }
 

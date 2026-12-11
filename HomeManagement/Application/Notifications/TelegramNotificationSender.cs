@@ -11,11 +11,13 @@ public class TelegramNotificationSender(IOptions<TelegramSettings> options) : IN
 {
     private readonly Lazy<TelegramBotClient> _client = new(() => new TelegramBotClient(options.Value.Token));
 
-    public async Task<OperationResult> SendAsync(string message, CancellationToken token)
+    public string Name => "Telegram";
+
+    public async Task<OperationResult> SendAsync(string title, string message, CancellationToken token)
     {
         try
         {
-            await _client.Value.SendMessage(new ChatId(options.Value.ChatId), message, cancellationToken: token);
+            await _client.Value.SendMessage(new ChatId(options.Value.ChatId), $"{title}{Environment.NewLine}{message}", cancellationToken: token);
             return OperationResult.Success("Sent");
         }
         catch (Exception e) when (e is not OperationCanceledException)

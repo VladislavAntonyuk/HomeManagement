@@ -4,9 +4,14 @@ public static class AppHosts
 {
     public const string MainHost = "home-management.local";
 
-    public const string CamerasHost = $"cameras.{MainHost}";
+    /// <summary>
+    /// Port of the Frigate UI on every UI host, over plain HTTP. Must match the Frigate route's UiHostsPort in appsettings.json and the --urls in install.sh.
+    /// </summary>
+    public const int FrigatePort = 8080;
 
-    public static bool IsMainHostOrSubdomain(string host)
-        => host.Equals(MainHost, StringComparison.OrdinalIgnoreCase)
-           || host.EndsWith($".{MainHost}", StringComparison.OrdinalIgnoreCase);
+    /// <summary>
+    /// Hosts the UI answers on, on any port: the main host and the UiHosts setting, e.g. an IP or *.ts.net.
+    /// </summary>
+    public static string[] GetUiHosts(IConfiguration configuration)
+        => [MainHost, .. configuration.GetSection("UiHosts").Get<string[]>() ?? []];
 }

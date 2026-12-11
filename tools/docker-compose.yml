@@ -37,3 +37,37 @@ services:
           size: 400000000 # 400 MB RAM cache limit for 4GB system
     ports:
       - "127.0.0.1:5000:5000" # Internal Web UI for YARP Proxy
+
+  # Phone notifications from the hub, see HomeManagement/ReadMe.md.
+  # Published on the LAN, so the phone gets them at home without Tailscale.
+  ntfy:
+    image: binwiederhier/ntfy:latest
+    container_name: ntfy
+    restart: unless-stopped
+    command: serve
+    environment:
+      TZ: Europe/Kyiv
+      # Must be the exact URL the phone app subscribes with: iOS wake-ups are matched by a hash of it.
+      NTFY_BASE_URL: http://192.168.50.151:2586
+      NTFY_LISTEN_HTTP: ":80"
+      NTFY_CACHE_FILE: /var/lib/ntfy/cache.db
+      NTFY_CACHE_DURATION: 24h
+      NTFY_AUTH_FILE: /var/lib/ntfy/user.db
+      NTFY_AUTH_DEFAULT_ACCESS: deny-all
+      # Users and the hub's token come from ntfy.env (not committed, see ntfy.env.example); ntfy creates them at every start.
+      # hub may only publish, the phone may only read.
+      NTFY_AUTH_ACCESS: "hub:home-management:wo,iphone:home-management:ro"
+      # iOS only wakes the app through Apple's push service, which ntfy.sh relays.
+      # ntfy.sh gets a hash of the topic URL and the message ID, never the text; the app then fetches the message from the hub.
+      NTFY_UPSTREAM_BASE_URL: https://ntfy.sh
+    env_file: ntfy.env
+    volumes:
+      - /home/vladislav/Projects/ntfy:/var/lib/ntfy
+    ports:
+      - "2586:80"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --tries=1 http://localhost:80/v1/health -O - | grep -q '\"healthy\":true' || exit 1"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
