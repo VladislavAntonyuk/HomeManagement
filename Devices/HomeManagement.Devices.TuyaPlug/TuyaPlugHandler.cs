@@ -2,6 +2,7 @@ using System.Collections.Frozen;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using HomeManagement.DeviceSdk;
+using HomeManagement.Devices.Tuya;
 using HomeManagement.Shared;
 using Microsoft.Extensions.Options;
 
@@ -16,6 +17,7 @@ public sealed class TuyaPlugHandler(
     TuyaCloudClient client,
     DeviceTelemetryPublisher telemetryPublisher,
     IOptions<TuyaOptions> options,
+    IOptions<TuyaPlugOptions> plugOptions,
     ILogger<TuyaPlugHandler> logger) : IDeviceHandler
 {
     private const string PowerKey = "power";
@@ -63,8 +65,7 @@ public sealed class TuyaPlugHandler(
     {
         // DeviceAgent only sends commands of Post actions.
         var isOn = command == OnKey;
-        var settings = options.Value;
-        await client.SendCommandAsync(settings.DeviceId, settings.SwitchCode, JsonValue.Create(isOn), token);
+        await client.SendCommandAsync(options.Value.DeviceId, plugOptions.Value.SwitchCode, JsonValue.Create(isOn), token);
         logger.LogInformation("Switched the plug {State}.", isOn ? On : Off);
 
         // The cloud accepted the command, so publish the new state now instead of at the next telemetry interval,
@@ -81,8 +82,7 @@ public sealed class TuyaPlugHandler(
             return null;
         }
 
-        var settings = options.Value;
-        var device = await client.GetDeviceAsync(settings.DeviceId, token);
+        var device = await client.GetDeviceAsync(options.Value.DeviceId, token);
         IsAvailable = device.Online;
         if (!device.Online)
         {
@@ -90,8 +90,9 @@ public sealed class TuyaPlugHandler(
             return null;
         }
 
-        var dataPoint = device.Status?.FirstOrDefault(x => x.Code == settings.SwitchCode)
-            ?? throw new TuyaException($"The plug has no '{settings.SwitchCode}' data point. It has: {string.Join(", ", device.Status?.Select(x => x.Code) ?? [])}. Set Tuya:SwitchCode to the one that switches the outlet.");
+        var switchCode = plugOptions.Value.SwitchCode;
+        var dataPoint = device.Status?.FirstOrDefault(x => x.Code == switchCode)
+            ?? throw new TuyaException($"The plug has no '{switchCode}' data point. It has: {string.Join(", ", device.Status?.Select(x => x.Code) ?? [])}. Set Tuya:SwitchCode to the one that switches the outlet.");
 
         return FormatStatus(dataPoint.Value?.GetValueKind() == JsonValueKind.True ? On : Off);
     }

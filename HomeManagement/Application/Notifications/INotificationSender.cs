@@ -3,9 +3,9 @@ namespace HomeManagement.Application.Notifications;
 public interface INotificationSender
 {
     /// <summary>
-    /// The channel name used in error messages, e.g. Telegram.
+    /// The channel this sender delivers to.
     /// </summary>
-    string Name { get; }
+    NotificationChannels Channel { get; }
 
     Task<OperationResult> SendAsync(string title, string message, CancellationToken token);
 }

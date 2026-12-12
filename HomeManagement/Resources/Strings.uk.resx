@@ -1087,7 +1087,7 @@
     <value>Пошук сценаріїв</value>
   </data>
   <data name="Workflows_StepNotify" xml:space="preserve">
-    <value>Сповістити «{0}»</value>
+    <value>Сповістити «{0}» через {1}</value>
   </data>
   <data name="Workflows_StepWait" xml:space="preserve">
     <value>Зачекати {0}</value>
@@ -1100,5 +1100,20 @@
   </data>
   <data name="Workflows_When" xml:space="preserve">
     <value>Коли</value>
+  </data>
+  <data name="Notification_NoChannelChosen" xml:space="preserve">
+    <value>Не вибрано жодного каналу сповіщень</value>
+  </data>
+  <data name="Notification_ChannelNotConfigured" xml:space="preserve">
+    <value>не налаштовано на хабі</value>
+  </data>
+  <data name="Validation_SelectChannel" xml:space="preserve">
+    <value>Виберіть хоча б один канал.</value>
+  </data>
+  <data name="WorkflowEdit_SendTo" xml:space="preserve">
+    <value>Надіслати в</value>
+  </data>
+  <data name="WorkflowEdit_ChannelNotConfigured" xml:space="preserve">
+    <value>{0} (не налаштовано)</value>
   </data>
 </root>

@@ -1087,7 +1087,7 @@
     <value>Search workflows</value>
   </data>
   <data name="Workflows_StepNotify" xml:space="preserve">
-    <value>Notify &quot;{0}&quot;</value>
+    <value>Notify &quot;{0}&quot; via {1}</value>
   </data>
   <data name="Workflows_StepWait" xml:space="preserve">
     <value>Wait {0}</value>
@@ -1100,5 +1100,20 @@
   </data>
   <data name="Workflows_When" xml:space="preserve">
     <value>When</value>
+  </data>
+  <data name="Notification_NoChannelChosen" xml:space="preserve">
+    <value>No notification channel is chosen</value>
+  </data>
+  <data name="Notification_ChannelNotConfigured" xml:space="preserve">
+    <value>not configured on this hub</value>
+  </data>
+  <data name="Validation_SelectChannel" xml:space="preserve">
+    <value>Select at least one channel.</value>
+  </data>
+  <data name="WorkflowEdit_SendTo" xml:space="preserve">
+    <value>Send to</value>
+  </data>
+  <data name="WorkflowEdit_ChannelNotConfigured" xml:space="preserve">
+    <value>{0} (not configured)</value>
   </data>
 </root>

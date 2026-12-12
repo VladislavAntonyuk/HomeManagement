@@ -14,6 +14,7 @@
 		<PackageReference Include="Microsoft.Extensions.Hosting" Version="11.0.1" />
 		<PackageReference Include="Microsoft.Extensions.Hosting.Systemd" Version="11.0.1" />
 		<PackageReference Include="Silverback.Integration.MQTT" Version="5.10.2" />
+		<ProjectReference Include="..\HomeManagement.Devices.Tuya\HomeManagement.Devices.Tuya.csproj" />
 		<ProjectReference Include="..\..\HomeManagement.DeviceSdk\HomeManagement.DeviceSdk.csproj" />
 		<ProjectReference Include="..\..\HomeManagement.ServiceDefaults\HomeManagement.ServiceDefaults.csproj" />
 		<!-- appsettings.Development.json holds the Tuya keys; deploy.ps1 publishes it as appsettings.json. -->

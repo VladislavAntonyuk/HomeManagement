@@ -16,12 +16,12 @@ partial class HomeManagementDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261125090753_DashboardWidgetProperties";
+    public override string LastMigrationId => "20261212123539_NotifyStepChannels";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
 #pragma warning disable 612, 618
-        modelBuilder.HasAnnotation("ProductVersion", "11.0.0");
+        modelBuilder.HasAnnotation("ProductVersion", "11.0.1");
 
         modelBuilder.Entity("HomeManagement.Infrastructure.Database.Entities.DashboardWidget", b =>
             {
@@ -236,6 +236,10 @@ partial class HomeManagementDbContextModelSnapshot : ModelSnapshot
         modelBuilder.Entity("HomeManagement.Infrastructure.Database.Entities.NotifyStep", b =>
             {
                 b.HasBaseType("HomeManagement.Infrastructure.Database.Entities.WorkflowStep");
+
+                b.Property<int>("Channels")
+                    .HasColumnType("INTEGER")
+                    .HasColumnName("NotificationChannels");
 
                 b.Property<string>("MessageTemplate")
                     .IsRequired()

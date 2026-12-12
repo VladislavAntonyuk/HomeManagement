@@ -11,7 +11,7 @@ public class TelegramNotificationSender(IOptions<TelegramSettings> options) : IN
 {
     private readonly Lazy<TelegramBotClient> _client = new(() => new TelegramBotClient(options.Value.Token));
 
-    public string Name => "Telegram";
+    public NotificationChannels Channel => NotificationChannels.Telegram;
 
     public async Task<OperationResult> SendAsync(string title, string message, CancellationToken token)
     {

@@ -136,5 +136,8 @@ public class NotifyStepConfiguration : IEntityTypeConfiguration<NotifyStep>
     {
         builder.Property(x => x.Title).HasMaxLength(200);
         builder.Property(x => x.MessageTemplate).HasMaxLength(2000);
+
+        // A column of all steps, so it is nullable in the table, while every Notify step has a value.
+        builder.Property(x => x.Channels).HasColumnName("NotificationChannels");
     }
 }

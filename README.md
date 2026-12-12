@@ -18,5 +18,6 @@ The folders on disk match the solution folders in `HomeManagement.slnx`.
   - [HomeManagement.Devices.Fridge](Devices/HomeManagement.Devices.Fridge): nanoFramework.
   - [HomeManagement.Devices.ProcessDevice](Devices/HomeManagement.Devices.ProcessDevice): .NET agent for Linux boards.
   - [HomeManagement.Devices.TuyaPlug](Devices/HomeManagement.Devices.TuyaPlug): .NET agent for a Tuya smart plug, through the Tuya cloud.
+  - [HomeManagement.Devices.TuyaDehumidifier](Devices/HomeManagement.Devices.TuyaDehumidifier): .NET agent for a Tuya dehumidifier, e.g. Meaco Arete Two, through the Tuya cloud.
   - [HomeManagement.Devices.Analytics](Devices/HomeManagement.Devices.Analytics): history of all devices and an offline daily report with an analysis and a forecast by a language model on the RK3588 NPU.
   - [BluetoothGpioController](Devices/BluetoothGpioController) and [IPCamera](Devices/IPCamera).

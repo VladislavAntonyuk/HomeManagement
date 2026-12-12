@@ -1,4 +1,5 @@
 using System.Globalization;
+using HomeManagement.Application.Notifications;
 using HomeManagement.Application.Workflows;
 using HomeManagement.Infrastructure.Database.Entities;
 
@@ -267,6 +268,8 @@ public sealed class StepEditModel
 
     public string? MessageTemplate { get; set; }
 
+    public IReadOnlyCollection<NotificationChannels> Channels { get; set; } = [];
+
     // Editor state, not saved.
 
     public string? Error { get; set; }
@@ -274,7 +277,7 @@ public sealed class StepEditModel
     public void SetKind(StepKind kind)
     {
         Kind = kind;
-        (DeviceId, ActionId, DelaySeconds, Title, MessageTemplate, Error) = (null, null, null, null, null, null);
+        (DeviceId, ActionId, DelaySeconds, Title, MessageTemplate, Channels, Error) = (null, null, null, null, null, [], null);
         if (kind is StepKind.Delay)
         {
             DelaySeconds = 10;
@@ -288,6 +291,7 @@ public sealed class StepEditModel
         StepKind.Delay when DelaySeconds is null or <= 0 => Strings.Validation_DelayPositive,
         StepKind.Notify when string.IsNullOrWhiteSpace(Title) => Strings.Validation_EnterTitle,
         StepKind.Notify when string.IsNullOrWhiteSpace(MessageTemplate) => Strings.Validation_EnterMessage,
+        StepKind.Notify when Channels.Count == 0 => Strings.Validation_SelectChannel,
         _ => null
     };
 
@@ -303,7 +307,7 @@ public sealed class StepEditModel
                 (model.Kind, model.DelaySeconds) = (StepKind.Delay, (int)delay.Delay.TotalSeconds);
                 break;
             case NotifyStep notify:
-                (model.Kind, model.Title, model.MessageTemplate) = (StepKind.Notify, notify.Title, notify.MessageTemplate);
+                (model.Kind, model.Title, model.MessageTemplate, model.Channels) = (StepKind.Notify, notify.Title, notify.MessageTemplate, notify.Channels.Split());
                 break;
         }
 
@@ -317,7 +321,7 @@ public sealed class StepEditModel
     {
         StepKind.DeviceAction => new DeviceActionStep { Order = order, DeviceActionId = ActionId!.Value },
         StepKind.Delay => new DelayStep { Order = order, Delay = TimeSpan.FromSeconds(DelaySeconds!.Value) },
-        StepKind.Notify => new NotifyStep { Order = order, Title = Title!.Trim(), MessageTemplate = MessageTemplate! },
+        StepKind.Notify => new NotifyStep { Order = order, Title = Title!.Trim(), MessageTemplate = MessageTemplate!, Channels = Channels.Aggregate(NotificationChannels.None, (all, x) => all | x) },
         _ => throw new InvalidOperationException($"Unknown step kind '{Kind}'.")
     };
 }

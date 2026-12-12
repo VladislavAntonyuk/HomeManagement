@@ -1,5 +1,6 @@
 ﻿using HomeManagement.Application;
 using HomeManagement.Application.DeviceManagement;
+using HomeManagement.Application.Notifications;
 using HomeManagement.Application.Workflows;
 using HomeManagement.Components.Dialogs;
 using HomeManagement.Components.Shared;
@@ -67,7 +68,7 @@ public partial class Workflows(
     {
         DeviceActionStep action => $"{action.DeviceAction.Device.Name}: {action.DeviceAction.Action}",
         DelayStep delay => string.Format(Strings.Workflows_StepWait, DisplayFormatter.FormatDuration(delay.Delay)),
-        NotifyStep notify => string.Format(Strings.Workflows_StepNotify, notify.Title)
+        NotifyStep notify => string.Format(Strings.Workflows_StepNotify, notify.Title, string.Join(", ", notify.Channels.Split().Select(x => x.DisplayName())))
     };
 
     private async Task SetEnabledAsync(Workflow workflow, bool enabled)

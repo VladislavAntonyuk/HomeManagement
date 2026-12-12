@@ -1,4 +1,5 @@
-﻿@using HomeManagement.Application.Workflows
+﻿@using HomeManagement.Application.Notifications
+@using HomeManagement.Application.Workflows
 @using HomeManagement.Infrastructure.Database.Entities
 
 <MudDialog>
@@ -253,7 +254,7 @@
                             <div @key="step" class="wf-item @(step.Error is null ? null : "wf-item-error")">
                                 <div class="wf-item-header">
                                     <span class="wf-item-number">@(index + 1)</span>
-                                    <MudSelect T="StepKind" Value="@step.Kind" ValueChanged="step.SetKind" Label="@Strings.WorkflowEdit_Step"
+                                    <MudSelect T="StepKind" Value="@step.Kind" ValueChanged="kind => OnStepKindChanged(step, kind)" Label="@Strings.WorkflowEdit_Step"
                                                ToStringFunc="StepKindName" Variant="Variant.Outlined" Margin="Margin.Dense"
                                                AdornmentIcon="@StepKindIcon(step.Kind)" Adornment="Adornment.Start" Class="wf-kind">
                                         @foreach (var kind in Enum.GetValues<StepKind>())
@@ -298,6 +299,13 @@
                                                              HelperText="@(step.DelaySeconds is int seconds and > 0 ? string.Format(Strings.WorkflowEdit_Waits, DisplayFormatter.FormatDuration(TimeSpan.FromSeconds(seconds))) : null)" />
                                             break;
                                         case StepKind.Notify:
+                                            <MudSelect T="NotificationChannels" @bind-SelectedValues="step.Channels" MultiSelection="true" Label="@Strings.WorkflowEdit_SendTo" Required="true"
+                                                       ToStringFunc="ChannelName" Variant="Variant.Outlined" Class="wf-full">
+                                                @foreach (var channel in ChannelsOf(step))
+                                                {
+                                                    <MudSelectItem T="NotificationChannels" Value="@channel">@ChannelName(channel)</MudSelectItem>
+                                                }
+                                            </MudSelect>
                                             <MudTextField @bind-Value="step.Title" Label="@Strings.Common_Title" Required="true" Variant="Variant.Outlined" Class="wf-full" />
                                             <MudTextField @bind-Value="step.MessageTemplate" Label="@Strings.WorkflowEdit_Message" Lines="3" Sizing="InputSizing.Auto" MaxLines="10" Required="true" Variant="Variant.Outlined" Class="wf-full"
                                                           HelperText="@Strings.WorkflowEdit_Placeholders" />

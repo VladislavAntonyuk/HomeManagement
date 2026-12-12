@@ -1,7 +1,7 @@
-namespace HomeManagement.Devices.TuyaPlug;
+namespace HomeManagement.Devices.Tuya;
 
 /// <summary>
-/// Access to the Tuya Cloud project the plug is linked to, read from the <c>Tuya</c> configuration section.
+/// Access to the Tuya Cloud project the device is linked to, read from the <c>Tuya</c> configuration section.
 /// </summary>
 public class TuyaOptions
 {
@@ -23,12 +23,7 @@ public class TuyaOptions
     public string AccessSecret { get; set; } = string.Empty;
 
     /// <summary>
-    /// Tuya id of the plug, shown on the Devices tab of the cloud project.
+    /// Tuya id of the device, shown on the Devices tab of the cloud project.
     /// </summary>
     public string DeviceId { get; set; } = string.Empty;
-
-    /// <summary>
-    /// Data point that switches the outlet. Single-outlet plugs use switch_1.
-    /// </summary>
-    public string SwitchCode { get; set; } = "switch_1";
 }

@@ -21,4 +21,9 @@ builder.AddDotnetProject("homemanagement-devices-tuyaplug", "../Devices/HomeMana
     .WithExplicitStart()
     .WaitFor(hub);
 
+builder.AddDotnetProject("homemanagement-devices-tuyadehumidifier", "../Devices/HomeManagement.Devices.TuyaDehumidifier/HomeManagement.Devices.TuyaDehumidifier.csproj")
+    .WithReference(mqtt)
+    .WithExplicitStart()
+    .WaitFor(hub);
+
 builder.Build().Run();

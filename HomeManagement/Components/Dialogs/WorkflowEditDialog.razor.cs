@@ -1,11 +1,12 @@
-﻿using HomeManagement.Application.Workflows;
+﻿using HomeManagement.Application.Notifications;
+using HomeManagement.Application.Workflows;
 using HomeManagement.Components.Shared;
 using Microsoft.AspNetCore.Components;
 using MudBlazor;
 
 namespace HomeManagement.Components.Dialogs;
 
-public partial class WorkflowEditDialog(WorkflowTriggerPreviewService previewService, IDialogService dialogService)
+public partial class WorkflowEditDialog(WorkflowTriggerPreviewService previewService, IDialogService dialogService, NotificationDispatcher notifications)
 {
     [CascadingParameter] private IMudDialogInstance DialogReference { get; set; } = default!;
 
@@ -81,6 +82,27 @@ public partial class WorkflowEditDialog(WorkflowTriggerPreviewService previewSer
         trigger.ActionId = actionId;
         trigger.ClearProperty();
     }
+
+    /// <summary>
+    /// A new Notify step goes to every configured channel, which the user can narrow down.
+    /// </summary>
+    private void OnStepKindChanged(StepEditModel step, StepKind kind)
+    {
+        step.SetKind(kind);
+        if (kind is StepKind.Notify)
+        {
+            step.Channels = [.. notifications.ConfiguredChannels];
+        }
+    }
+
+    /// <summary>
+    /// The configured channels, and any channel the step already uses that is no longer configured, so it can be removed.
+    /// </summary>
+    private IReadOnlyList<NotificationChannels> ChannelsOf(StepEditModel step) => [.. notifications.ConfiguredChannels.Union(step.Channels).Order()];
+
+    private string ChannelName(NotificationChannels channel) => notifications.ConfiguredChannels.Contains(channel)
+        ? channel.DisplayName()
+        : string.Format(Strings.WorkflowEdit_ChannelNotConfigured, channel.DisplayName());
 
     private static void OnStepDeviceChanged(StepEditModel step, int? deviceId)
     {

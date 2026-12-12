@@ -121,7 +121,7 @@ public partial class WorkflowRunner(
     private async Task<StepOutcome> NotifyAsync(NotifyStep step, IReadOnlyDictionary<string, string?> placeholders, CancellationToken token)
     {
         var message = RenderTemplate(step.MessageTemplate, placeholders);
-        var result = await notifications.SendAsync(step.Title, message, token);
+        var result = await notifications.SendAsync(step.Channels, step.Title, message, token);
         Dictionary<string, string?> values = new() { ["Message"] = $"{step.Title}{Environment.NewLine}{message}" };
 
         return result.IsSuccess

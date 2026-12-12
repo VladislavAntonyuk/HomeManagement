@@ -1,4 +1,6 @@
-﻿namespace HomeManagement.Infrastructure.Database.Entities;
+﻿using HomeManagement.Application.Notifications;
+
+namespace HomeManagement.Infrastructure.Database.Entities;
 
 /// <summary>
 /// A step of a workflow. All kinds share one table, and the StepType column says which kind a row is.
@@ -39,4 +41,9 @@ public sealed class NotifyStep : WorkflowStep
     public required string Title { get; set; }
 
     public required string MessageTemplate { get; set; }
+
+    /// <summary>
+    /// Where the notification goes, one or more channels.
+    /// </summary>
+    public NotificationChannels Channels { get; set; }
 }

@@ -12,7 +12,7 @@ public class NtfyNotificationSender(IHttpClientFactory httpClientFactory, IOptio
 {
     public const string HttpClientName = "ntfy";
 
-    public string Name => "ntfy";
+    public NotificationChannels Channel => NotificationChannels.Ntfy;
 
     public async Task<OperationResult> SendAsync(string title, string message, CancellationToken token)
     {

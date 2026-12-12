@@ -7,7 +7,7 @@ using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using Microsoft.Extensions.Options;
 
-namespace HomeManagement.Devices.TuyaPlug;
+namespace HomeManagement.Devices.Tuya;
 
 /// <summary>
 /// Tuya Cloud OpenAPI client: signs every request with the project's Access Secret and keeps the access token until it expires.
