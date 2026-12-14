@@ -9,6 +9,7 @@ namespace HomeManagement.Client.Services;
 [JsonSerializable(typeof(List<DashboardWidgetDto>))]
 [JsonSerializable(typeof(OperationResultDto))]
 [JsonSerializable(typeof(SetEnabledRequest))]
+[JsonSerializable(typeof(RunActionRequest))]
 [JsonSerializable(typeof(List<DeviceDto>))]
 [JsonSerializable(typeof(List<WorkflowDto>))]
 [JsonSerializable(typeof(List<CameraDto>))]
