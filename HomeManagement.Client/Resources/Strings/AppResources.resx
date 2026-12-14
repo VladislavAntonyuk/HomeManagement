@@ -150,6 +150,9 @@
   <data name="RunNow" xml:space="preserve">
     <value>Run now</value>
   </data>
+  <data name="RunActionMessage" xml:space="preserve">
+    <value>Run {0} on {1}?</value>
+  </data>
   <data name="RunWorkflowMessage" xml:space="preserve">
     <value>Run &apos;{0}&apos; now, regardless of its trigger?</value>
   </data>
@@ -164,6 +167,12 @@
   </data>
   <data name="Settings" xml:space="preserve">
     <value>Settings</value>
+  </data>
+  <data name="SetValue" xml:space="preserve">
+    <value>Set</value>
+  </data>
+  <data name="SetValueMessage" xml:space="preserve">
+    <value>Set {0} of {1} to {2}?</value>
   </data>
   <data name="SnapshotTime" xml:space="preserve">
     <value>Snapshot {0:HH:mm:ss}</value>
@@ -182,6 +191,9 @@
   </data>
   <data name="Uptime" xml:space="preserve">
     <value>Uptime</value>
+  </data>
+  <data name="ValueSet" xml:space="preserve">
+    <value>{0}: {1} set to {2}.</value>
   </data>
   <data name="WidgetUpdated" xml:space="preserve">
     <value>Updated {0}</value>

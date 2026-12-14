@@ -74,13 +74,15 @@ public sealed class DeviceRegistry(
                 {
                     Action = action.Action,
                     Command = command,
-                    CommandType = action.CommandType
+                    CommandType = action.CommandType,
+                    Parameter = action.Parameter
                 });
                 continue;
             }
 
             existing.Action = action.Action;
             existing.CommandType = action.CommandType;
+            existing.Parameter = action.Parameter;
         }
 
         var removed = device.Actions.Where(x => !reported.ContainsKey(x.Command)).ToList();
@@ -89,15 +91,19 @@ public sealed class DeviceRegistry(
             return;
         }
 
+        // The steps and widgets of moved actions are not saved yet, so they are left out of the usages below.
+        var movedIds = await MoveToParameterActionsAsync(dbContext, device, removed, token);
+
         var removedIds = removed.Where(x => x.Id != 0).Select(x => x.Id).ToList();
+        var notMovedIds = removedIds.Except(movedIds).ToList();
         var usedIds = await dbContext.Set<DeviceActionStep>()
-            .Where(x => removedIds.Contains(x.DeviceActionId))
+            .Where(x => notMovedIds.Contains(x.DeviceActionId))
             .Select(x => x.DeviceActionId)
             .Concat(dbContext.Set<DeviceResultTrigger>()
                 .Where(x => removedIds.Contains(x.DeviceActionId))
                 .Select(x => x.DeviceActionId))
             .Concat(dbContext.DashboardWidgets
-                .Where(x => removedIds.Contains(x.DeviceActionId))
+                .Where(x => notMovedIds.Contains(x.DeviceActionId))
                 .Select(x => x.DeviceActionId))
             .ToHashSetAsync(token);
 
@@ -111,5 +117,82 @@ public sealed class DeviceRegistry(
 
             device.Actions.Remove(action);
         }
+    }
+
+    /// <summary>
+    /// A device that replaces a button per value with one action that takes a parameter, e.g. "target/55" with "target",
+    /// keeps the workflow steps and dashboard widgets of the old actions: they move to the new action with the value of the old key.
+    /// Only a key whose last segment is a valid value of the new action moves, so nothing changes meaning.
+    /// </summary>
+    /// <returns>The ids of the old actions whose steps and widgets moved.</returns>
+    private async Task<IReadOnlyCollection<int>> MoveToParameterActionsAsync(
+        HomeManagementDbContext dbContext,
+        Device device,
+        IReadOnlyList<Infrastructure.Database.Entities.DeviceAction> removed,
+        CancellationToken token)
+    {
+        var moves = new Dictionary<int, (Infrastructure.Database.Entities.DeviceAction Target, string Value)>();
+        foreach (var action in removed.Where(x => x.Id != 0 && x.CommandType == Shared.CommandType.Post))
+        {
+            var separator = action.Command.LastIndexOf('/');
+            if (separator <= 0
+                || device.Actions.FirstOrDefault(x => x.Command == action.Command[..separator]) is not { Parameter: { } parameter, CommandType: Shared.CommandType.Post } target
+                || !parameter.TryNormalize(action.Command[(separator + 1)..], out var value, out _))
+            {
+                continue;
+            }
+
+            moves[action.Id] = (target, value);
+        }
+
+        if (moves.Count == 0)
+        {
+            return [];
+        }
+
+        var ids = moves.Keys.ToList();
+        var steps = await dbContext.Set<DeviceActionStep>().AsTracking()
+            .Where(x => ids.Contains(x.DeviceActionId))
+            .ToListAsync(token);
+        foreach (var step in steps)
+        {
+            var (target, value) = moves[step.DeviceActionId];
+            step.DeviceAction = target;
+            step.Value = value;
+        }
+
+        // A widget runs its action without a value, so a widget of an old action becomes one of the new action, which shows a control.
+        // Two old actions of one widget each, e.g. ON and OFF, become one widget: the first keeps its title and place.
+        var widgets = await dbContext.DashboardWidgets.AsTracking()
+            .Where(x => ids.Contains(x.DeviceActionId))
+            .OrderBy(x => x.Order)
+            .ToListAsync(token);
+        var targets = await dbContext.DashboardWidgets
+            .Where(x => x.DeviceAction.DeviceId == device.Id)
+            .Select(x => x.DeviceActionId)
+            .ToHashSetAsync(token);
+        var widgetTargets = new HashSet<Infrastructure.Database.Entities.DeviceAction>(
+            device.Actions.Where(x => x.Id != 0 && targets.Contains(x.Id)),
+            ReferenceEqualityComparer.Instance);
+        foreach (var widget in widgets)
+        {
+            var (target, _) = moves[widget.DeviceActionId];
+            if (!widgetTargets.Add(target))
+            {
+                dbContext.DashboardWidgets.Remove(widget);
+                continue;
+            }
+
+            widget.DeviceAction = target;
+        }
+
+        // The moved steps and widgets still have the key of the old action until the change tracker sees the new navigation,
+        // and removing the old action would then sever them.
+        dbContext.ChangeTracker.DetectChanges();
+
+        logger.LogInformation(
+            "Device '{Name}' moved {Steps} workflow steps and {Widgets} dashboard widgets to actions with a parameter.",
+            device.Name, steps.Count, widgets.Count);
+        return moves.Keys;
     }
 }

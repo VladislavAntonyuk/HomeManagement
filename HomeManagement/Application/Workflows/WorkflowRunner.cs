@@ -99,12 +99,13 @@ public partial class WorkflowRunner(
     {
         var action = step.DeviceAction;
         var device = action.Device;
-        var result = await deviceActionExecutor.ExecuteAsync(device, action, token);
+        var result = await deviceActionExecutor.ExecuteAsync(device, action, step.Value, token);
         Dictionary<string, string?> values = new()
         {
             ["Message"] = result.Message,
             ["Device"] = device.Name,
-            ["Action"] = action.Action
+            ["Action"] = action.Action,
+            ["Value"] = step.Value
         };
 
         return result.IsSuccess

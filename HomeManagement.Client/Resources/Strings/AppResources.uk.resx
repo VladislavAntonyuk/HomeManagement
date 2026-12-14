@@ -150,6 +150,9 @@
   <data name="RunNow" xml:space="preserve">
     <value>Запустити зараз</value>
   </data>
+  <data name="RunActionMessage" xml:space="preserve">
+    <value>Запустити {0} на пристрої {1}?</value>
+  </data>
   <data name="RunWorkflowMessage" xml:space="preserve">
     <value>Запустити «{0}» зараз, незалежно від тригера?</value>
   </data>
@@ -164,6 +167,12 @@
   </data>
   <data name="Settings" xml:space="preserve">
     <value>Налаштування</value>
+  </data>
+  <data name="SetValue" xml:space="preserve">
+    <value>Встановити</value>
+  </data>
+  <data name="SetValueMessage" xml:space="preserve">
+    <value>Встановити {0} пристрою {1} на {2}?</value>
   </data>
   <data name="SnapshotTime" xml:space="preserve">
     <value>Знімок {0:HH:mm:ss}</value>
@@ -182,6 +191,9 @@
   </data>
   <data name="Uptime" xml:space="preserve">
     <value>Час роботи</value>
+  </data>
+  <data name="ValueSet" xml:space="preserve">
+    <value>{0}: {1} встановлено на {2}.</value>
   </data>
   <data name="WidgetUpdated" xml:space="preserve">
     <value>Оновлено {0}</value>

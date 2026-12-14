@@ -29,7 +29,7 @@ public sealed class AnalyticsDeviceHandler(ReportService reports, HistoryReader 
 
     public IReadOnlyList<DeviceAction> GetActions() => Actions;
 
-    public Task<CommandResponse> ExecuteAsync(string command, CancellationToken token)
+    public Task<CommandResponse> ExecuteAsync(string command, string? value, CancellationToken token)
         => Task.FromResult(new CommandResponse(false, $"Unknown command '{command}'."));
 
     public async Task<string?> ReadAsync(string key, CancellationToken token)

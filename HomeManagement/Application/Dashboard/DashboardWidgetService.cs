@@ -27,7 +27,13 @@ public sealed record DashboardWidgetValue(
     IReadOnlyList<DashboardWidgetPropertyValue> Properties,
     bool IsError,
     DateTimeOffset? UpdatedAtUtc,
-    string? Message);
+    string? Message)
+{
+    /// <summary>
+    /// The current value of the action parameter as the device reports it, or null when the action has none or it is not reported.
+    /// </summary>
+    public string? ParameterValue { get; init; }
+}
 
 /// <summary>
 /// The current output of an action, so the widget editor can offer its JSON properties.
@@ -43,7 +49,8 @@ public sealed record DashboardWidgetPreview(
 /// </summary>
 public sealed class DashboardWidgetService(
     IDbContextFactory<HomeManagementDbContext> dbContextFactory,
-    DeviceStateStore stateStore)
+    DeviceStateStore stateStore,
+    DeviceActionExecutor actionExecutor)
 {
     /// <summary>
     /// Raised when a widget is added, changed, moved or deleted.
@@ -77,6 +84,9 @@ public sealed class DashboardWidgetService(
     /// The latest value of the widget. Values of a device that went offline stay, so the widget shows the last known one.
     /// </summary>
     public DashboardWidgetValue Read(DashboardWidget widget)
+        => ReadOutput(widget) with { ParameterValue = actionExecutor.GetCurrentValue(widget.DeviceAction.Device, widget.DeviceAction) };
+
+    private DashboardWidgetValue ReadOutput(DashboardWidget widget)
     {
         var action = widget.DeviceAction;
         var device = action.Device;

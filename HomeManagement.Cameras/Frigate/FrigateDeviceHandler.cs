@@ -26,18 +26,16 @@ public sealed class FrigateDeviceHandler(
     public const string DetectionKey = "detection";
 
     private const string CameraPrefix = "cameras/";
-    private const string ProfilePrefix = "profile/";
-    private const string RecordingOn = "/recording/on";
-    private const string RecordingOff = "/recording/off";
-    private const string ClipStart = "/clip/start";
-    private const string ClipStop = "/clip/stop";
+    private const string ProfileKey = "profile";
+    private const string Recording = "/recording";
+    private const string Clip = "/clip";
 
     private readonly ConcurrentDictionary<string, CameraState> _cameraStates = new(StringComparer.Ordinal);
 
     // Manual events of the on-demand recordings in progress, by camera.
     private readonly ConcurrentDictionary<string, string> _clips = new(StringComparer.Ordinal);
 
-    // Two Start Clip commands at once must not create two Frigate events.
+    // Two clips turned on at once must not create two Frigate events.
     private readonly SemaphoreSlim _clipLock = new(1, 1);
 
     // Completes when the cameras and profiles are read, or Frigate is known to be offline.
@@ -60,51 +58,45 @@ public sealed class FrigateDeviceHandler(
 
         foreach (var camera in config.Cameras.Select(x => x.Name))
         {
-            actions.Add(new($"{camera} State", CommandType.Get, CameraKey(camera)));
-            actions.Add(new($"Start Recording {camera}", CommandType.Post, CameraKey(camera) + RecordingOn));
-            actions.Add(new($"Stop Recording {camera}", CommandType.Post, CameraKey(camera) + RecordingOff));
-            actions.Add(new($"Start Clip {camera}", CommandType.Post, CameraKey(camera) + ClipStart));
-            actions.Add(new($"Stop Clip {camera}", CommandType.Post, CameraKey(camera) + ClipStop));
-        }
-
-        foreach (var (profile, friendlyName) in config.Profiles)
-        {
-            actions.Add(new($"Profile {friendlyName}", CommandType.Post, ProfilePrefix + profile));
+            // Frigate names cameras with letters, digits, _ and -, so the name works as a segment of the path.
+            actions.Add(new($"Recording {camera}", CommandType.Post, CameraKey(camera) + Recording)
+            {
+                Parameter = new ToggleParameter { StateKey = StateKey, StatePath = $"$.cameras.{camera}.recording" }
+            });
+            actions.Add(new($"Clip {camera}", CommandType.Post, CameraKey(camera) + Clip)
+            {
+                Parameter = new ToggleParameter { StateKey = StateKey, StatePath = $"$.cameras.{camera}.clip" }
+            });
         }
 
         if (config.Profiles.Count > 0)
         {
-            actions.Add(new("Profile None", CommandType.Post, ProfilePrefix + FrigateTopics.NoProfile));
+            ActionOption[] options = [.. config.Profiles.Select(x => new ActionOption(x.Key, x.Value)), new(FrigateTopics.NoProfile, "None")];
+            actions.Add(new("Profile", CommandType.Post, ProfileKey)
+            {
+                Parameter = new ChoiceParameter(options) { StateKey = StateKey, StatePath = "$.profile" }
+            });
         }
 
         return actions;
     }
 
-    public async Task<CommandResponse> ExecuteAsync(string command, CancellationToken token)
+    public async Task<CommandResponse> ExecuteAsync(string command, string? value, CancellationToken token)
     {
-        if (command.StartsWith(ProfilePrefix, StringComparison.Ordinal))
+        // The agent has checked the value against the parameter of the action.
+        if (command == ProfileKey && value is not null)
         {
-            return await SendAsync(FrigateTopics.ProfileSet, command[ProfilePrefix.Length..], token);
+            return await SendAsync(FrigateTopics.ProfileSet, value, token);
         }
 
-        if (TryGetCamera(command, RecordingOn, out var camera))
+        if (TryGetCamera(command, Recording, out var camera) && value is not null)
         {
-            return await SendAsync(FrigateTopics.RecordingsSet(camera), FrigateTopics.On, token);
+            return await SendAsync(FrigateTopics.RecordingsSet(camera), value == ToggleParameter.On ? FrigateTopics.On : FrigateTopics.Off, token);
         }
 
-        if (TryGetCamera(command, RecordingOff, out camera))
+        if (TryGetCamera(command, Clip, out camera) && value is not null)
         {
-            return await SendAsync(FrigateTopics.RecordingsSet(camera), FrigateTopics.Off, token);
-        }
-
-        if (TryGetCamera(command, ClipStart, out camera))
-        {
-            return await StartClipAsync(camera, token);
-        }
-
-        if (TryGetCamera(command, ClipStop, out camera))
-        {
-            return await StopClipAsync(camera, token);
+            return value == ToggleParameter.On ? await StartClipAsync(camera, token) : await StopClipAsync(camera, token);
         }
 
         return new CommandResponse(false, $"Unknown command '{command}'.");
@@ -112,15 +104,7 @@ public sealed class FrigateDeviceHandler(
 
     public Task<string?> ReadAsync(string key, CancellationToken token)
     {
-        if (key == StateKey)
-        {
-            return Task.FromResult<string?>(SerializeState());
-        }
-
-        return Task.FromResult(
-            key.StartsWith(CameraPrefix, StringComparison.Ordinal) && key[CameraPrefix.Length..] is var camera && IsKnownCamera(camera)
-                ? SerializeCamera(camera)
-                : null);
+        return Task.FromResult(key == StateKey ? SerializeState() : null);
     }
 
     public Task WaitUntilReadyAsync(CancellationToken token) => _ready.Task.WaitAsync(token);
@@ -180,7 +164,7 @@ public sealed class FrigateDeviceHandler(
             _stats = null;
         }
 
-        await telemetryPublisher.TryPublishAsync(StateKey, SerializeState());
+        await PublishStateAsync();
         if (_isAvailable == false)
         {
             // Nothing to wait for: the actions are read when Frigate is back online.
@@ -198,7 +182,7 @@ public sealed class FrigateDeviceHandler(
         if (endpoint.Topic == FrigateTopics.ProfileState)
         {
             _profile = value;
-            await telemetryPublisher.TryPublishAsync(StateKey, SerializeState());
+            await PublishStateAsync();
             return;
         }
 
@@ -212,7 +196,7 @@ public sealed class FrigateDeviceHandler(
             camera,
             _ => feature == "recordings" ? new CameraState(null, isOn) : new CameraState(isOn, null),
             (_, current) => feature == "recordings" ? current with { Recording = isOn } : current with { Enabled = isOn });
-        await PublishCameraAsync(camera);
+        await PublishStateAsync();
     }
 
     public async Task OnEventAsync(FrigateEventMessage message)
@@ -309,15 +293,16 @@ public sealed class FrigateDeviceHandler(
             .CreateManualEventAsync(camera, Math.Max(1, options.Value.ClipMaxSeconds), token);
         _clips[camera] = eventId;
         logger.LogInformation("Clip of camera '{Camera}' started as Frigate event '{EventId}'.", camera, eventId);
-        await PublishCameraAsync(camera);
+        await PublishStateAsync();
         return new CommandResponse(true, JsonSerializer.Serialize(new { camera, eventId }, JsonSerializerOptions.Web));
     }
 
     private async Task<CommandResponse> StopClipCoreAsync(string camera, CancellationToken token)
     {
+        // A clip turned off that is off already did what it was asked, like turning on a clip in progress.
         if (!_clips.TryRemove(camera, out var eventId))
         {
-            return new CommandResponse(false, $"No clip of camera '{camera}' is recording.");
+            return new CommandResponse(true, JsonSerializer.Serialize(new { camera, eventId = (string?)null, alreadyStopped = true }, JsonSerializerOptions.Web));
         }
 
         try
@@ -327,28 +312,18 @@ public sealed class FrigateDeviceHandler(
         }
         catch
         {
-            // Keep the clip, so Stop Clip can be tried again.
+            // Keep the clip, so turning it off can be tried again.
             _clips.TryAdd(camera, eventId);
             throw;
         }
 
         logger.LogInformation("Clip of camera '{Camera}' (Frigate event '{EventId}') stopped.", camera, eventId);
-        await PublishCameraAsync(camera);
+        await PublishStateAsync();
         return new CommandResponse(true, JsonSerializer.Serialize(new { camera, eventId }, JsonSerializerOptions.Web));
     }
 
     // Always published, also when nothing is known but the end of a clip, so the hub never keeps a stale value.
-    private Task PublishCameraAsync(string camera) => telemetryPublisher.TryPublishAsync(CameraKey(camera), SerializeCamera(camera));
-
-    private bool IsKnownCamera(string camera)
-        => _config.Cameras.Any(x => x.Name == camera) || _cameraStates.ContainsKey(camera) || _clips.ContainsKey(camera);
-
-    private string SerializeCamera(string camera)
-    {
-        _cameraStates.TryGetValue(camera, out var state);
-        var hasClip = _clips.TryGetValue(camera, out var clipEventId);
-        return JsonSerializer.Serialize(new { enabled = state?.Enabled, recording = state?.Recording, clip = hasClip, clipEventId }, JsonSerializerOptions.Web);
-    }
+    private Task PublishStateAsync() => telemetryPublisher.TryPublishAsync(StateKey, SerializeState());
 
     private static bool TryGetCamera(string command, string suffix, out string camera)
     {
@@ -364,7 +339,21 @@ public sealed class FrigateDeviceHandler(
         return false;
     }
 
-    private string SerializeState() => JsonSerializer.Serialize(new { available = _isAvailable, profile = _profile }, JsonSerializerOptions.Web);
+    /// <summary>
+    /// The state of Frigate with every camera it reported, configured or with a clip, by name, so one State action shows them all.
+    /// </summary>
+    private string SerializeState()
+    {
+        var cameras = new SortedDictionary<string, object>(StringComparer.Ordinal);
+        foreach (var camera in _config.Cameras.Select(x => x.Name).Concat(_cameraStates.Keys).Concat(_clips.Keys).Distinct(StringComparer.Ordinal))
+        {
+            _cameraStates.TryGetValue(camera, out var state);
+            var hasClip = _clips.TryGetValue(camera, out var clipEventId);
+            cameras[camera] = new { enabled = state?.Enabled, recording = state?.Recording, clip = hasClip, clipEventId };
+        }
+
+        return JsonSerializer.Serialize(new { available = _isAvailable, profile = _profile, cameras }, JsonSerializerOptions.Web);
+    }
 
     private static string CameraKey(string camera) => CameraPrefix + camera;
 

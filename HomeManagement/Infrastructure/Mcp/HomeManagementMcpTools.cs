@@ -10,7 +10,9 @@ using System.ComponentModel;
 
 namespace HomeManagement.Infrastructure.Mcp;
 
-public record McpDeviceAction(string Name, string CommandType);
+/// <param name="Parameter">The value a Post action takes: Toggle ("on" or "off"), Number (Min to Max in steps of Step, in Unit) or Choice (the Value of one of Options). Null when it takes none.</param>
+/// <param name="Value">The current value of the parameter as the device reports it, or null.</param>
+public record McpDeviceAction(string Name, string CommandType, ActionParameter? Parameter, string? Value);
 
 /// <param name="Name">Metric name as the device reports it, e.g. UptimeSeconds.</param>
 /// <param name="Value">Raw value.</param>
@@ -70,7 +72,8 @@ public class HomeManagementMcpTools
         [Description("Device name")] string deviceName,
         [Description("Action name")] string action,
         DeviceService deviceService,
-        CancellationToken token)
+        CancellationToken token,
+        [Description("Value of the action parameter, e.g. \"55\", \"laundry\" or \"on\"; omit it for an action without a parameter")] string? value = null)
     {
         if ((await deviceService.ListAsync(new SearchRequest(deviceName, action), token)).FirstOrDefault() is not { } device)
         {
@@ -82,7 +85,7 @@ public class HomeManagementMcpTools
             return ToMcp(OperationResult.NotFound($"{string.Format(Strings.Action_NotFoundNamed, action)} on '{device.Name}'."));
         }
 
-        return ToMcp(await deviceService.RunActionAsync(device, deviceAction, token));
+        return ToMcp(await deviceService.RunActionAsync(device, deviceAction, value, token));
     }
 
     [McpServerTool(UseStructuredContent = true, ReadOnly = true)]
@@ -123,7 +126,7 @@ public class HomeManagementMcpTools
                         x.Address,
                         x.Metrics,
                         x.InfoReceivedAtUtc.Value),
-                x.Device.Actions.Select(a => new McpDeviceAction(a.Action, a.CommandType.ToString())).ToList()))
+                x.Device.Actions.Select(a => new McpDeviceAction(a.Action, a.CommandType.ToString(), a.Parameter, x.ActionValues.GetValueOrDefault(a.Id))).ToList()))
             .ToList();
 
     private static async Task<List<WorkflowDto>> GetWorkflowsAsync(WorkflowService workflowService, CancellationToken token)

@@ -86,7 +86,7 @@ void checkSafety() {
 }
 
 #pragma region Commands
-CommandResult handleCommand(const String& command) {
+CommandResult handleCommand(const String& command, const String&) {
   if (command == "pump/on") {
     // Another ON does not restart the timer, so repeated commands cannot keep the pump running past maxRunSeconds.
     if (!isRunning) {

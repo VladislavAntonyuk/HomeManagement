@@ -86,7 +86,8 @@ public sealed class DeviceAgent(
             return;
         }
 
-        var response = await ExecuteCommandAsync(key);
+        var request = CommandRequest.Parse(envelope.Message?.Content);
+        var response = await ExecuteCommandAsync(key, request.Value);
         logger.LogInformation("Command '{Key}' executed. Success: {IsSuccess}.", key, response.IsSuccess);
 
         if (envelope.GetMqttResponseTopic() is not { Length: > 0 } responseTopic)
@@ -291,18 +292,25 @@ public sealed class DeviceAgent(
         return _handledRequests.TryAdd(Convert.ToHexString(correlationData), now);
     }
 
-    private async Task<CommandResponse> ExecuteCommandAsync(string key)
+    private async Task<CommandResponse> ExecuteCommandAsync(string key, string? value)
     {
-        if (!handler.GetActions().Any(x => x.CommandType == CommandType.Post && x.Command == key))
+        if (handler.GetActions().FirstOrDefault(x => x.CommandType == CommandType.Post && x.Command == key) is not { } action)
         {
             return new CommandResponse(false, $"Unknown command '{key}'.");
+        }
+
+        // A hub of an older version or a hand-written request may send any value, so the device checks it as well.
+        string? normalized = null;
+        if (action.Parameter is { } parameter && !parameter.TryNormalize(value, out normalized, out var error))
+        {
+            return new CommandResponse(false, $"Invalid value for '{key}': {error}");
         }
 
         // The hub stops waiting after the command timeout, so the device stops too.
         using var timeout = new CancellationTokenSource(DeviceTopics.CommandTimeout);
         try
         {
-            return await handler.ExecuteAsync(key, timeout.Token);
+            return await handler.ExecuteAsync(key, normalized, timeout.Token);
         }
         catch (OperationCanceledException) when (timeout.IsCancellationRequested)
         {

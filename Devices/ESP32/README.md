@@ -6,15 +6,18 @@ Reads a Bluetti AP300 over Bluetooth LE and connects it to HomeManagement as the
 Other Bluetti models are not supported.
 The ESP32 is the device: it publishes the power station's status as telemetry and switches its outputs, following [DeviceProtocol.md](../../HomeManagement/DeviceProtocol.md).
 
-| Action | Type | Command |
-|---|---|---|
-| STATUS | Get | `status` |
-| POLLING ON, POLLING OFF | Post | `polling/on`, `polling/off` |
-| AC ON, AC OFF | Post | `ac/on`, `ac/off` |
+| Action | Type | Command | Value |
+|---|---|---|---|
+| STATUS | Get | `status` | |
+| POLLING | Post | `polling` | `on` or `off`, shown from `polling` in the status |
+| AC | Post | `ac` | `on` or `off`, shown from `acOutput` in the status |
 
-AC ON and AC OFF switch the inverter, which powers the 230 V outputs, like the power button on the power station.
+POLLING and AC are switches: one action each with an `on` or `off` value, see Action parameters in DeviceProtocol.md.
+When the new firmware connects, the hub moves the workflow steps and widgets of the former POLLING ON, POLLING OFF, AC ON and AC OFF actions to them.
+
+AC switches the inverter, which powers the 230 V outputs, like the power button on the power station.
 `acOutput` in the status shows its state.
-The DC actions (`dc/on`, `dc/off`) are commented out in the sketch, because nothing is connected to the DC outputs.
+The DC switch (`dc`) is commented out in the sketch, because nothing is connected to the DC outputs.
 The inverter draws some power even without a load, so turning AC off while nothing needs it makes the battery last longer.
 
 The status is JSON, for example:
@@ -56,10 +59,10 @@ The ECO mode turns an output off after it stays below a minimum power for a few 
 The sketch also reads the BMS version, the Wi-Fi name of the power station, the ECO hours and minimum powers and the display timeout, but their lines in the status are commented out.
 The power station is polled every 10 seconds, and the status is published as soon as it changes and every minute.
 
-POLLING OFF disconnects from the power station, for example at night when no updates are needed, and frees it for the Bluetti app.
+Turning POLLING off disconnects from the power station, for example at night when no updates are needed, and frees it for the Bluetti app.
 The status then shows `"polling": false` with the model and serial number, but without readings, which would be stale.
-POLLING ON connects again, and the setting is kept across restarts of the ESP32.
-After a disconnect, including POLLING OFF and restarting or uploading to the ESP32 while it is connected, the AP300 refuses new connections for about 2 minutes.
+Turning it on connects again, and the setting is kept across restarts of the ESP32.
+After a disconnect, including turning POLLING off and restarting or uploading to the ESP32 while it is connected, the AP300 refuses new connections for about 2 minutes.
 The ESP32 keeps retrying, so the readings come back by themselves after that.
 
 ### Protocol

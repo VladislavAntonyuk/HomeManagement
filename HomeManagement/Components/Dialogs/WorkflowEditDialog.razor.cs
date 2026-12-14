@@ -107,7 +107,22 @@ public partial class WorkflowEditDialog(WorkflowTriggerPreviewService previewSer
     private static void OnStepDeviceChanged(StepEditModel step, int? deviceId)
     {
         step.DeviceId = deviceId;
-        step.ActionId = null;
+        (step.ActionId, step.Value, step.Parameter) = (null, null, null);
+    }
+
+    private void OnStepActionChanged(StepEditModel step, int? actionId)
+    {
+        step.ActionId = actionId;
+        var parameter = ActionsOf(step.DeviceId).FirstOrDefault(x => x.Id == actionId)?.Parameter;
+        // A value of another action may not suit this one.
+        step.Value = parameter is not null && parameter == step.Parameter ? step.Value : null;
+        // A switch always shows on or off, so a new toggle step starts with the off it shows.
+        if (parameter is HomeManagement.Shared.ToggleParameter)
+        {
+            step.Value ??= HomeManagement.Shared.ToggleParameter.Off;
+        }
+
+        step.Parameter = parameter;
     }
 
     private async Task PreviewAsync(TriggerEditModel trigger)

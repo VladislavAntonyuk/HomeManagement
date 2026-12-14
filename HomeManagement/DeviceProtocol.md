@@ -56,6 +56,28 @@ Publish events without the retain flag, so the broker never sends an old event a
 A workflow condition on an `Event` action matches once for every event, right when it arrives; include an id, so the hub sees two equal events as a change right away.
 `Post` actions are sent to the device as commands.
 
+### Action parameters
+
+A `Post` action may take a value, so one action replaces a button for every value, e.g. a switch for `ON` and `OFF`.
+Its `parameter` says which values it takes; `kind` is one of:
+
+| Kind | Properties | Values |
+|---|---|---|
+| `Toggle` | none | `on` or `off` |
+| `Number` | `min`, `max`, `step`, optional `unit` shown after the value | numbers from `min` to `max` in steps of `step`, e.g. `55` |
+| `Choice` | `options`: `[{ "value", "label" }]` | the `value` of an option |
+
+`stateKey` and `statePath`, both optional, say where the current value is: the JSON path of it in the `Get` telemetry with that key.
+The hub shows the action as a switch or a list with the current value selected, and asks before it sends a new one.
+
+```json
+{ "action": "HUMIDITY", "commandType": "Post", "command": "target",
+  "parameter": { "kind": "Number", "min": 35, "max": 70, "step": 5, "unit": "%", "stateKey": "status", "statePath": "$.targetHumidity" } }
+```
+
+A `Toggle` reads `true`, `false`, `1` and `0` as `on` and `off`, so a state such as `{ "polling": true }` works as it is.
+When a device replaces actions such as `ac/on` and `ac/off` with a parameter action `ac`, the hub moves the workflow steps and dashboard widgets of the old actions to the new one, with the value from the last segment of the old key.
+
 The hub adds a device when its twin first arrives and updates the actions every time the twin changes.
 The device name is only used for the first registration and can be changed on the Devices page afterwards.
 An action the device stops reporting is removed, unless a workflow still uses it.
@@ -84,8 +106,9 @@ The number of missed heartbeats, the default interval and how often the hub chec
 
 ## Commands
 
-The hub publishes a request with the payload `{}` to `home/devices/{deviceId}/commands/{key}`.
-Ignore the payload and any user properties, and use these MQTT v5 properties:
+The hub publishes a request to `home/devices/{deviceId}/commands/{key}`.
+Its payload is `{ "value": "55" }` for an action with a parameter, already checked by the hub, and `{}` otherwise.
+Check the value again on the device, ignore any user properties, and use these MQTT v5 properties:
 
 - Response topic: where to publish the response.
 - Correlation data: copy it to the response unchanged.
@@ -127,16 +150,15 @@ The `Frigate` device has these actions, built from the cameras and profiles in t
 
 | Action | Type | Value or effect |
 |---|---|---|
-| `State` | Get | `{ "available": true, "profile": "away" }`, from `frigate/available` and `frigate/profile/state` |
+| `State` | Get | `{ "available": true, "profile": "away", "cameras": { "{camera}": { "enabled": true, "recording": false, "clip": false, "clipEventId": null } } }`, from `frigate/available`, `frigate/profile/state`, `frigate/{camera}/enabled/state`, `frigate/{camera}/recordings/state` and the clips in progress |
 | `Detection` | Event | `{ "id", "camera", "label", "score", "snapshotUrl" }` for every new object Frigate tracks, from `frigate/events`; `snapshotUrl` is the object's best frame with its box |
-| `{camera} State` | Get | `{ "enabled": true, "recording": false, "clip": false, "clipEventId": null }`, from `frigate/{camera}/enabled/state`, `frigate/{camera}/recordings/state` and the clips in progress |
-| `Start Recording {camera}`, `Stop Recording {camera}` | Post | `ON` or `OFF` to `frigate/{camera}/recordings/set`: switches recording by the camera's `record` configuration, e.g. continuous or only around detections |
-| `Start Clip {camera}`, `Stop Clip {camera}` | Post | Records on demand: creates a Frigate manual event with the label `manual` (`POST /api/events/{camera}/manual/create`) and ends it (`PUT /api/events/{id}/end`) |
-| `Profile {name}`, `Profile None` | Post | the profile name or `none` to `frigate/profile/set` |
+| `Recording {camera}` | Post, `Toggle` shown from `$.cameras.{camera}.recording` of `State` | `ON` or `OFF` to `frigate/{camera}/recordings/set`: switches recording by the camera's `record` configuration, e.g. continuous or only around detections |
+| `Clip {camera}` | Post, `Toggle` shown from `$.cameras.{camera}.clip` of `State` | Records on demand: on creates a Frigate manual event with the label `manual` (`POST /api/events/{camera}/manual/create`), off ends it (`PUT /api/events/{id}/end`) |
+| `Profile` | Post, `Choice` of the profiles and `None` | the profile name or `none` to `frigate/profile/set` |
 
 The actions are read again every time Frigate reports `online`, so a new camera or profile shows up without restarting the hub.
 Frigate only turns recording on over MQTT for cameras that have `record.enabled: true` in its configuration.
-A clip ends by itself after `Cameras:ClipMaxSeconds` (one hour by default), so a clip whose Stop Clip never comes, e.g. because the hub restarted, does not record forever.
+A clip ends by itself after `Cameras:ClipMaxSeconds` (one hour by default), so a clip that is never turned off, e.g. because the hub restarted, does not record forever.
 Frigate keeps a clip like an alert, by the `record.alerts.retain` setting of the camera.
 Activating a profile clears the recording switches, so switch the profile before you start or stop recording.
 
@@ -152,8 +174,8 @@ The module connects with the hub's `ConnectionStrings:mqtt`, as the device clien
 
 There is no away mode switch: create workflows for it on the Workflows page, so you choose what happens.
 
-- **Leave home**, without triggers, run from the Workflows page or the app: `Frigate` › `Profile Away`, then `LiveCamera` › `Start LiveCamera`, then `Frigate` › `Start Recording {camera}`.
-- **Arrive home**, without triggers: `Frigate` › `Stop Recording {camera}`, `LiveCamera` › `Stop LiveCamera`, `Frigate` › `Profile None`.
+- **Leave home**, without triggers, run from the Workflows page or the app: `Frigate` › `Profile` = `Away`, then `LiveCamera` › `Start LiveCamera`, then `Frigate` › `Recording {camera}` = on.
+- **Arrive home**, without triggers: `Frigate` › `Recording {camera}` = off, `LiveCamera` › `Stop LiveCamera`, `Frigate` › `Profile` = `None`.
 - **Person alert**, with both triggers: `Frigate` › `State` › `profile` equals `away`, and `Frigate` › `Detection` › `label` equals `person`.
   Add a Notify step with a message such as `Person on {Trigger.Result.camera}, score {Trigger.Result.score}: {Trigger.Result.snapshotUrl}`.
 

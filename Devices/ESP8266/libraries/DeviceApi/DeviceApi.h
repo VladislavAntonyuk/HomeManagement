@@ -7,12 +7,28 @@
 #include <string>
 #include <vector>
 
+// The kinds of value a Post action takes, matching HomeManagement.Shared.ActionParameter.
+enum class ParameterKind {
+  // "on" or "off", e.g. one switch instead of ON and OFF actions.
+  Toggle
+};
+
+// The value a Post action takes. stateKey and statePath say where the current value is: the JSON path of it in the
+// Get telemetry with that key, e.g. "status" and "$.polling"; both may be null.
+struct ActionParameter {
+  ParameterKind kind;
+  const char* stateKey;
+  const char* statePath;
+};
+
 // An action of the device, matching HomeManagement.Shared.DeviceAction.
 // commandType is "Get" (read from the latest telemetry) or "Post" (executed as a command).
+// parameter, for a Post action only, makes the command take a value.
 struct DeviceAction {
   const char* action;
   const char* commandType;
   const char* command;
+  const ActionParameter* parameter = nullptr;
 };
 
 struct CommandResult {
@@ -33,7 +49,8 @@ struct MqttSettings {
 // RESTART and SHUTDOWN are built in. Requires the H4 scheduler: declare `H4 h4(baud);` in the sketch.
 class MqttDevice {
 public:
-  using CommandHandler = std::function<CommandResult(const String& command)>;
+  // value is the checked value of an action with a parameter, e.g. "on", and empty for any other action.
+  using CommandHandler = std::function<CommandResult(const String& command, const String& value)>;
   using TelemetryReader = std::function<String()>;
   using PowerOffHandler = std::function<void()>;
 
@@ -98,8 +115,9 @@ private:
   void publishTwin();
   void publishAllTelemetry();
   void handleMessage(const char* topic, const uint8_t* payload, size_t length, H4AMC_MessageOptions options);
-  void executeCommand(const String& command, const H4AMC_BinaryData& correlationData, const std::string& responseTopic);
-  CommandResult execute(const String& command);
+  void executeCommand(const String& command, const String& payload, const H4AMC_BinaryData& correlationData, const std::string& responseTopic);
+  CommandResult execute(const String& command, const String& payload);
+  const DeviceAction* findAction(const String& command) const;
   bool markHandled(const H4AMC_BinaryData& requestId);
   void powerOff(bool restart);
   void publish(const String& topic, const String& payload, bool retained, MQTT5PublishProperties properties = {});

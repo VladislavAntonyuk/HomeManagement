@@ -146,6 +146,9 @@ public sealed partial class DashboardWidgetItemViewModel : ObservableObject
     [ObservableProperty]
     public partial bool CanRun { get; private set; }
 
+    [ObservableProperty]
+    public partial string RunText { get; private set; } = AppResources.Run;
+
     public bool IsOnline => Status == DevicePresenceStatus.Online;
 
     public void Update(DashboardWidgetDto widget)
@@ -154,9 +157,11 @@ public sealed partial class DashboardWidgetItemViewModel : ObservableObject
         Status = widget.Status;
         Device = widget.DeviceName;
         ActionName = widget.Status == DevicePresenceStatus.Online ? widget.Title : $"{widget.Title} · {widget.Status.DisplayName.ToLower(CultureInfo.CurrentCulture)}";
-        HasValue = widget.Message is null;
+        HasValue = widget.Message is null || widget.Parameter is not null;
         Text = widget switch
         {
+            // The widget of an action with a parameter shows its current value, whatever the last command answered.
+            { Parameter: { } parameter } => widget.ParameterValue is { } value ? parameter.FormatValue(value) : "–",
             { Message: { } message } => message,
             { Properties: [var single] } => FormatValue(single),
             { Properties.Count: > 0 } => string.Join('\n', widget.Properties.Select(x => $"{DisplayFormatter.FormatPropertyLabel(x.Path, x.Label)}: {FormatValue(x)}")),
@@ -168,6 +173,7 @@ public sealed partial class DashboardWidgetItemViewModel : ObservableObject
         IsError = widget.IsError;
         Updated = widget.UpdatedAtUtc is { } updatedAt ? string.Format(CultureInfo.CurrentCulture, AppResources.WidgetUpdated, DisplayFormatter.FormatAgo(updatedAt, DateTimeOffset.UtcNow)) : null;
         CanRun = widget.CommandType == CommandType.Post;
+        RunText = widget.Parameter is null ? AppResources.Run : AppResources.SetValue;
         OnPropertyChanged(nameof(IsOnline));
     }
 
@@ -179,8 +185,22 @@ public sealed partial class DashboardWidgetItemViewModel : ObservableObject
     {
         try
         {
-            // The output shows in the widget after the refresh.
-            await _api.RunDeviceActionAsync(_widget.DeviceId, _widget.ActionId);
+            string? value = null;
+            if (_widget.Parameter is { } parameter)
+            {
+                value = await _notifier.ChooseValueAsync(_widget.DeviceName, _widget.ActionName, parameter, _widget.ParameterValue);
+                if (value is null)
+                {
+                    return;
+                }
+            }
+            else if (!await _notifier.ConfirmRunActionAsync(_widget.DeviceName, _widget.ActionName))
+            {
+                return;
+            }
+
+            // The output, or the new value, shows in the widget after the refresh.
+            await _api.RunDeviceActionAsync(_widget.DeviceId, _widget.ActionId, new RunActionRequest(value));
         }
         catch (Exception e)
         {

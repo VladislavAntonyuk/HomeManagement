@@ -14,6 +14,42 @@ static const char* const ShutdownKey = "shutdown";
 static const char* const Online = "online";
 static const char* const Offline = "offline";
 static const uint8_t QoS = 1;
+static const char* const On = "on";
+static const char* const Off = "off";
+
+// Same rules as HomeManagement.Shared.ActionParameter.TryNormalize; returns an error, or an empty string.
+static String normalizeValue(const ActionParameter& parameter, const String& value, String& normalized) {
+  String text = value;
+  text.trim();
+  if (text.length() == 0) {
+    return "A value is required.";
+  }
+
+  switch (parameter.kind) {
+    case ParameterKind::Toggle:
+      text.toLowerCase();
+      if (text == On || text == "true" || text == "1") {
+        normalized = On;
+      } else if (text == Off || text == "false" || text == "0") {
+        normalized = Off;
+      } else {
+        return "'" + value + "' is not on or off.";
+      }
+
+      return "";
+  }
+
+  return "Unknown parameter kind.";
+}
+
+static const char* kindName(ParameterKind kind) {
+  switch (kind) {
+    case ParameterKind::Toggle:
+      return "Toggle";
+  }
+
+  return "";
+}
 
 // Same rules as HomeManagement.Shared.DeviceTopics.ToDeviceId, e.g. "Temperature And Humidity" -> "temperature-and-humidity".
 static String toDeviceId(const char* name) {
@@ -208,6 +244,17 @@ void MqttDevice::publishTwin() {
     item["action"] = _actions[i].action;
     item["commandType"] = _actions[i].commandType;
     item["command"] = _actions[i].command;
+    if (const ActionParameter* parameter = _actions[i].parameter) {
+      JsonObject value = item["parameter"].to<JsonObject>();
+      value["kind"] = kindName(parameter->kind);
+      if (parameter->stateKey != nullptr) {
+        value["stateKey"] = parameter->stateKey;
+      }
+
+      if (parameter->statePath != nullptr) {
+        value["statePath"] = parameter->statePath;
+      }
+    }
   }
 
   String json;
@@ -222,7 +269,7 @@ void MqttDevice::publishAllTelemetry() {
   }
 }
 
-void MqttDevice::handleMessage(const char* topicName, const uint8_t*, size_t, H4AMC_MessageOptions options) {
+void MqttDevice::handleMessage(const char* topicName, const uint8_t* payloadData, size_t length, H4AMC_MessageOptions options) {
   String receivedTopic(topicName);
   String commandsPrefix = topic("commands/");
   if (!receivedTopic.startsWith(commandsPrefix)) {
@@ -230,6 +277,8 @@ void MqttDevice::handleMessage(const char* topicName, const uint8_t*, size_t, H4
   }
 
   String command = receivedTopic.substring(commandsPrefix.length());
+  String payload;
+  payload.concat(reinterpret_cast<const char*>(payloadData), length);
   MQTT5PublishProperties& properties = options.getProperties();
   H4AMC_BinaryData correlationData = properties.correlation_data;
   std::string responseTopic = properties.response_topic;
@@ -241,14 +290,14 @@ void MqttDevice::handleMessage(const char* topicName, const uint8_t*, size_t, H4
 
   // The MQTT receive path already takes much of the 4 KB loop stack, so a command that publishes or writes flash
   // overflows it. Run the command from the top of the H4 loop instead.
-  h4.queueFunction([this, command, correlationData, responseTopic] { executeCommand(command, correlationData, responseTopic); });
+  h4.queueFunction([this, command, payload, correlationData, responseTopic] { executeCommand(command, payload, correlationData, responseTopic); });
 }
 
-void MqttDevice::executeCommand(const String& command, const H4AMC_BinaryData& correlationData, const std::string& responseTopic) {
+void MqttDevice::executeCommand(const String& command, const String& payload, const H4AMC_BinaryData& correlationData, const std::string& responseTopic) {
   bool isPowerOff = command == RestartKey || command == ShutdownKey;
   CommandResult result = isPowerOff
                            ? CommandResult{ true, command == RestartKey ? "Restarting" : "Shutting down" }
-                           : execute(command);
+                           : execute(command, payload);
   Serial.printf("Command '%s' executed. Success: %s. %s\n", command.c_str(), result.isSuccess ? "true" : "false", result.output.c_str());
 
   if (!responseTopic.empty()) {
@@ -266,12 +315,40 @@ void MqttDevice::executeCommand(const String& command, const H4AMC_BinaryData& c
   }
 }
 
-CommandResult MqttDevice::execute(const String& command) {
+CommandResult MqttDevice::execute(const String& command, const String& payload) {
   if (!_commandHandler) {
     return { false, "Unknown command '" + command + "'." };
   }
 
-  return _commandHandler(command);
+  const DeviceAction* action = findAction(command);
+  if (action == nullptr || action->parameter == nullptr) {
+    return _commandHandler(command, "");
+  }
+
+  // The payload is {"value":"on"}; the hub checked the value already, but a device must not trust it.
+  JsonDocument request;
+  String value;
+  if (payload.length() > 0 && !deserializeJson(request, payload) && request["value"].is<const char*>()) {
+    value = request["value"].as<const char*>();
+  }
+
+  String normalized;
+  String error = normalizeValue(*action->parameter, value, normalized);
+  if (error.length() > 0) {
+    return { false, String("Invalid value for ") + action->action + ": " + error };
+  }
+
+  return _commandHandler(command, normalized);
+}
+
+const DeviceAction* MqttDevice::findAction(const String& command) const {
+  for (size_t i = 0; i < _actionCount; i++) {
+    if (command == _actions[i].command && strcmp(_actions[i].commandType, "Post") == 0) {
+      return &_actions[i];
+    }
+  }
+
+  return nullptr;
 }
 
 bool MqttDevice::markHandled(const H4AMC_BinaryData& requestId) {

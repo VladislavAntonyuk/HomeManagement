@@ -83,7 +83,7 @@ CommandResult triggerClose() {
   return { true, "Closing" };
 }
 
-CommandResult handleCommand(const String& command) {
+CommandResult handleCommand(const String& command, const String&) {
   if (command == "open") {
     return triggerOpen();
   }

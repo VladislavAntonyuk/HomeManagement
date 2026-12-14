@@ -51,6 +51,12 @@
   <data name="Never" xml:space="preserve">
     <value>never</value>
   </data>
+  <data name="ParameterOff" xml:space="preserve">
+    <value>Off</value>
+  </data>
+  <data name="ParameterOn" xml:space="preserve">
+    <value>On</value>
+  </data>
   <data name="SecondsAgo" xml:space="preserve">
     <value>{0} s ago</value>
   </data>

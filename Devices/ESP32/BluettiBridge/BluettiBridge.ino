@@ -9,14 +9,16 @@
 
 const char* name = "Bluetti";
 
+// The switches show the current state from the status telemetry.
+const ActionParameter pollingParameter = { ParameterKind::Toggle, "status", "$.polling" };
+const ActionParameter acParameter = { ParameterKind::Toggle, "status", "$.acOutput" };
+// const ActionParameter dcParameter = { ParameterKind::Toggle, "status", "$.dcOutput" };
+
 const DeviceAction actions[] = {
   { "STATUS", "Get", "status" },
-  { "POLLING ON", "Post", "polling/on" },
-  { "POLLING OFF", "Post", "polling/off" },
-  { "AC ON", "Post", "ac/on" },
-  { "AC OFF", "Post", "ac/off" },
-  // { "DC ON", "Post", "dc/on" },
-  // { "DC OFF", "Post", "dc/off" }
+  { "POLLING", "Post", "polling", &pollingParameter },
+  { "AC", "Post", "ac", &acParameter },
+  // { "DC", "Post", "dc", &dcParameter },
 };
 
 const uint32_t pollIntervalMs = 10000;
@@ -53,12 +55,10 @@ void h4setup() {
 }
 
 #pragma region Commands
-CommandResult handleCommand(const String& command) {
-  int separator = command.indexOf('/');
-  String output = command.substring(0, separator);
-  String state = command.substring(separator + 1);
-  if (separator < 0 || (output != "polling" && output != "ac" && output != "dc") || (state != "on" && state != "off")) {
-    return { false, "Unknown command '" + command + "'." };
+// state is "on" or "off": DeviceApi checks it against the parameter of the action.
+CommandResult handleCommand(const String& output, const String& state) {
+  if (output != "polling" && output != "ac" && output != "dc") {
+    return { false, "Unknown command '" + output + "'." };
   }
 
   if (output == "polling") {

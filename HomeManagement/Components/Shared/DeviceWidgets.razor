@@ -51,7 +51,7 @@
                                 }
                             </MudText>
                         </div>
-                        @if (action.CommandType == CommandType.Post)
+                        @if (action is { CommandType: CommandType.Post, Parameter: null })
                         {
                             <MudTooltip Text="@string.Format(Strings.Widgets_RunTooltip, DisplayFormatter.FormatActionName(action.Action))">
                                 @if (isRunning)
@@ -73,9 +73,24 @@
                     </div>
 
                     <div class="widget-body">
+                        @if (action is { CommandType: CommandType.Post, Parameter: { } parameter })
+                        {
+                            <div class="widget-control">
+                                <ActionParameterField Parameter="parameter" Value="@value.ParameterValue" Label="@DisplayFormatter.FormatActionName(action.Action)"
+                                                      ValueChanged="value => SetValueAsync(widget, value)" Disabled="@(!value.Presence.IsOnline || isRunning)" Class="widget-control-field" />
+                                @if (isRunning)
+                                {
+                                    <MudProgressCircular Indeterminate="true" Size="Size.Small" Class="widget-run-progress" />
+                                }
+                            </div>
+                        }
                         @if (value.Message is { } message)
                         {
-                            <MudText Typo="Typo.body2" Class="mud-text-secondary">@message</MudText>
+                            @* The control of an action with a parameter already shows its value, so it needs no note that the action has not run. *@
+                            @if (action.Parameter is null)
+                            {
+                                <MudText Typo="Typo.body2" Class="mud-text-secondary">@message</MudText>
+                            }
                         }
                         else if (value.IsError)
                         {

@@ -169,7 +169,7 @@ void completeMeasurement() {
 }
 
 #pragma region Commands
-CommandResult handleCommand(const String& command) {
+CommandResult handleCommand(const String& command, const String&) {
   if (command == "calibrate") {
     return calibrate();
   }

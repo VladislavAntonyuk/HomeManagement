@@ -25,8 +25,8 @@ public class CamerasOptions
     public string FrigatePublicUrl { get; set; } = string.Empty;
 
     /// <summary>
-    /// Longest on-demand recording (Start Clip). A clip ends by itself after this time,
-    /// e.g. when Stop Clip never comes because the hub restarted.
+    /// Longest on-demand recording (Clip). A clip ends by itself after this time,
+    /// e.g. when it is never turned off because the hub restarted.
     /// </summary>
     public int ClipMaxSeconds { get; set; } = 3600;
 

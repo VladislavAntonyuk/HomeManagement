@@ -82,6 +82,8 @@ public sealed record DashboardWidgetPropertyDto(string Path, string? Label, stri
 /// <param name="IsError">The output is an error the device answered a command with.</param>
 /// <param name="UpdatedAtUtc">When the device reported the output.</param>
 /// <param name="Message">Why there is nothing to show, e.g. the device has not reported the value yet.</param>
+/// <param name="Parameter">The value the Post action takes, or null when it takes none.</param>
+/// <param name="ParameterValue">The current value of the parameter as the device reports it, or null.</param>
 public sealed record DashboardWidgetDto(
     int Id,
     string Title,
@@ -95,9 +97,19 @@ public sealed record DashboardWidgetDto(
     IReadOnlyList<DashboardWidgetPropertyDto> Properties,
     bool IsError,
     DateTimeOffset? UpdatedAtUtc,
-    string? Message);
+    string? Message,
+    ActionParameter? Parameter = null,
+    string? ParameterValue = null);
 
-public sealed record DeviceActionDto(int Id, string Name, CommandType CommandType);
+/// <param name="Parameter">The value a Post action takes, or null when it takes none.</param>
+/// <param name="Value">The current value of the parameter as the device reports it, or null when it does not.</param>
+public sealed record DeviceActionDto(int Id, string Name, CommandType CommandType, ActionParameter? Parameter = null, string? Value = null);
+
+/// <summary>
+/// The body of a device action run. Actions without a parameter need no body.
+/// </summary>
+/// <param name="Value">The value of the action parameter, e.g. "55", "laundry" or "on".</param>
+public sealed record RunActionRequest(string? Value);
 
 public sealed record DeviceMetricDto(string Name, string Value, string Label, string DisplayValue);
 

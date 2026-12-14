@@ -134,7 +134,8 @@ public sealed partial class DeviceItemViewModel : ObservableObject
             Metrics = device.Metrics;
         }
 
-        if (!Actions.Select(x => (x.Id, x.Name, x.CommandType)).SequenceEqual(device.Actions.Select(x => (x.Id, x.Name, x.CommandType))))
+        // The name of an action with a parameter shows its value, so a new value rebuilds the actions too.
+        if (!Actions.Select(x => (x.Id, x.Name)).SequenceEqual(device.Actions.Select(x => (x.Id, DeviceActionItemViewModel.FormatName(x)))))
         {
             Actions = device.Actions.Select(x => new DeviceActionItemViewModel(this, x, _api, _notifier)).ToList();
         }
@@ -154,18 +155,45 @@ public sealed partial class DeviceActionItemViewModel(
 {
     public int Id => action.Id;
 
-    public string Name => action.Name;
+    /// <summary>
+    /// The action name, followed by the current value of an action with a parameter, e.g. "HUMIDITY: 50%".
+    /// </summary>
+    public string Name => FormatName(action);
 
     public CommandType CommandType => action.CommandType;
 
     public bool IsReadOnly => action.CommandType is CommandType.Get or CommandType.Event;
+
+    public static string FormatName(DeviceActionDto action)
+        => action is { Parameter: { } parameter, Value: { } value } ? $"{action.Name}: {parameter.FormatValue(value)}" : action.Name;
 
     [RelayCommand]
     private async Task RunAsync()
     {
         try
         {
-            var result = await api.RunDeviceActionAsync(device.Id, action.Id);
+            string? value = null;
+            if (action.Parameter is { } parameter)
+            {
+                value = await notifier.ChooseValueAsync(device.Name, action.Name, parameter, action.Value);
+                if (value is null)
+                {
+                    return;
+                }
+            }
+            else if (action.CommandType == CommandType.Post && !await notifier.ConfirmRunActionAsync(device.Name, action.Name))
+            {
+                return;
+            }
+
+            var result = await api.RunDeviceActionAsync(device.Id, action.Id, new RunActionRequest(value));
+            if (value is not null)
+            {
+                // The new value shows on the button once the device list is refreshed.
+                await notifier.ShowAsync(string.Format(CultureInfo.CurrentCulture, AppResources.ValueSet, device.Name, action.Name, action.Parameter!.FormatValue(value)));
+                return;
+            }
+
             await notifier.ShowAsync(DisplayFormatter.FormatActionResult(result.Message), title: IsReadOnly ? Title : null);
         }
         catch (Exception e)

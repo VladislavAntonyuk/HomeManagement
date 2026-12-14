@@ -21,9 +21,10 @@ public sealed class DeviceHub(
     private readonly ConcurrentDictionary<string, PendingCommand> _pendingCommands = new(StringComparer.Ordinal);
 
     /// <summary>
-    /// Sends a command and waits for the response. The caller checks that the device is online.
+    /// Sends a command and waits for the response. The caller checks that the device is online and that the value suits the action.
     /// </summary>
-    public async Task<CommandResponse> SendCommandAsync(string deviceId, string command, CancellationToken token = default)
+    /// <param name="value">The value of the action parameter, or null for an action without one.</param>
+    public async Task<CommandResponse> SendCommandAsync(string deviceId, string command, string? value = null, CancellationToken token = default)
     {
         var requestId = Guid.NewGuid().ToString("N");
         var pending = new PendingCommand(deviceId, new TaskCompletionSource<CommandResponse>(TaskCreationOptions.RunContinuationsAsynchronously));
@@ -33,7 +34,7 @@ public sealed class DeviceHub(
             await using (var scope = serviceScopeFactory.CreateAsyncScope())
             {
                 var publisher = scope.ServiceProvider.GetRequiredService<IPublisher>();
-                await publisher.PublishAsync(new DeviceCommandRequest(deviceId, command, requestId), token);
+                await publisher.PublishAsync(new DeviceCommandRequest(deviceId, command, requestId, value), token);
             }
 
             return await pending.Completion.Task.WaitAsync(CommandTimeout, token);

@@ -41,7 +41,12 @@ public interface IDeviceHandler
     /// <summary>
     /// Runs a <see cref="CommandType.Post"/> action.
     /// </summary>
-    Task<CommandResponse> ExecuteAsync(string command, CancellationToken token);
+    /// <param name="command">Key of the action.</param>
+    /// <param name="value">
+    /// The value of the <see cref="DeviceAction.Parameter"/>, already checked and normalized by <see cref="ActionParameter.TryNormalize"/>,
+    /// or null for an action without a parameter.
+    /// </param>
+    Task<CommandResponse> ExecuteAsync(string command, string? value, CancellationToken token);
 
     /// <summary>
     /// Reads the value of a <see cref="CommandType.Get"/> action. Called every telemetry interval; null publishes nothing.

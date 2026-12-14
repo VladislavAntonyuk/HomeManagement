@@ -78,6 +78,20 @@
         button:focus-visible { outline: 2px solid var(--color-ring-primary); outline-offset: 1px; }
         button:disabled { opacity: .55; cursor: default; }
 
+        .parameter { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
+        select {
+            font: inherit;
+            font-size: 13px;
+            border: 1px solid var(--color-border-primary);
+            border-radius: var(--border-radius-full);
+            background: var(--color-background-primary);
+            color: var(--color-text-primary);
+            padding: 3px 8px;
+        }
+
+        select:focus-visible { outline: 2px solid var(--color-ring-primary); outline-offset: 1px; }
+        select:disabled { opacity: .55; }
+
         .switch { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; font-size: 13px; }
         .switch input { width: 16px; height: 16px; margin: 0; accent-color: var(--color-ring-primary); }
 
@@ -234,19 +248,23 @@
             });
         }
 
+        // The control is a button, whose label shows that the operation runs, or a select of a parameter value.
+        // Returns whether the operation ran and succeeded.
         async function runOperation(button, resultContainer, toolName, args, refreshAfter, confirmMessage) {
             if (confirmMessage) {
                 button.disabled = true;
                 const confirmed = await confirmInline(resultContainer, confirmMessage);
                 button.disabled = false;
                 if (!confirmed) {
-                    return;
+                    return false;
                 }
             }
 
             button.disabled = true;
-            const label = button.textContent;
-            button.textContent = label + "...";
+            const label = button.tagName === "BUTTON" ? button.textContent : null;
+            if (label !== null) {
+                button.textContent = label + "...";
+            }
             try {
                 const result = await callTool(toolName, args);
                 const message = resultMessage(result);
@@ -256,12 +274,70 @@
                 } else {
                     showResult(resultContainer, result.isSuccess !== false, message);
                 }
+                return result.isSuccess !== false;
             } catch (error) {
                 showResult(resultContainer, false, error.message);
+                return false;
             } finally {
                 button.disabled = false;
-                button.textContent = label;
+                if (label !== null) {
+                    button.textContent = label;
+                }
             }
+        }
+
+        // The values a parameter takes, as [value, label] pairs.
+        function parameterOptions(parameter) {
+            switch (parameter.kind) {
+                case "Toggle":
+                    return [["on", "On"], ["off", "Off"]];
+                case "Number": {
+                    const options = [];
+                    for (let value = parameter.min; parameter.step > 0 && value <= parameter.max; value += parameter.step) {
+                        const text = String(Number(value.toFixed(10)));
+                        options.push([text, text + (parameter.unit ?? "")]);
+                    }
+                    return options;
+                }
+                case "Choice":
+                    return (parameter.options ?? []).map(option => [option.value, option.label]);
+                default:
+                    return [];
+            }
+        }
+
+        // An action with a parameter is one select of its values, run when the value changes.
+        function parameterControl(device, action, result) {
+            const select = element("select");
+            select.setAttribute("aria-label", `${action.name} of ${device.name}`);
+            if (action.value === null || action.value === undefined) {
+                const unknown = element("option", null, "–");
+                unknown.value = "";
+                unknown.disabled = true;
+                select.append(unknown);
+            }
+            for (const [value, label] of parameterOptions(action.parameter)) {
+                const option = element("option", null, label);
+                option.value = value;
+                select.append(option);
+            }
+            select.value = action.value ?? "";
+            let current = select.value;
+            select.addEventListener("change", async () => {
+                const value = select.value;
+                const label = select.options[select.selectedIndex].textContent;
+                const ran = await runOperation(
+                    select, result, "run_action", { deviceName: device.name, action: action.name, value }, false,
+                    `Set ${action.name} of ${device.name} to ${label}?`);
+                if (ran) {
+                    current = value;
+                } else {
+                    select.value = current;
+                }
+            });
+            const container = element("label", "parameter", action.name);
+            container.append(select);
+            return container;
         }
 
         function formatAgo(value) {
@@ -321,6 +397,11 @@
                 const actions = element("div", "actions");
                 const result = element("div", "result");
                 for (const action of device.actions ?? []) {
+                    if (action.parameter) {
+                        actions.append(parameterControl(device, action, result));
+                        continue;
+                    }
+
                     const button = element("button", null, action.name);
                     button.type = "button";
                     // Get and Event actions only read the last value; any other action sends a command to the device.

@@ -15,6 +15,9 @@
   <data name="Action_DeviceOffline" xml:space="preserve">
     <value>«{0}» офлайн.</value>
   </data>
+  <data name="Action_InvalidValue" xml:space="preserve">
+    <value>Неприпустиме значення для {0}: {1}</value>
+  </data>
   <data name="Action_NoEventSinceStart" xml:space="preserve">
     <value>Від запуску хаба «{1}» не надсилав «{0}».</value>
   </data>
@@ -210,6 +213,15 @@
   <data name="Devices_Seen" xml:space="preserve">
     <value>Остання активність: {0}</value>
   </data>
+  <data name="Devices_RunConfirm" xml:space="preserve">
+    <value>Запустити {0} на пристрої {1}?</value>
+  </data>
+  <data name="Devices_SetValue" xml:space="preserve">
+    <value>Встановити</value>
+  </data>
+  <data name="Devices_SetValueConfirm" xml:space="preserve">
+    <value>Встановити {0} пристрою {1} на {2}?</value>
+  </data>
   <data name="Devices_ShowLess" xml:space="preserve">
     <value>Згорнути</value>
   </data>
@@ -227,6 +239,9 @@
   </data>
   <data name="Devices_StatusUnknown" xml:space="preserve">
     <value>Невідомий стан. Останнє повідомлення: {0}.</value>
+  </data>
+  <data name="Devices_ValueSet" xml:space="preserve">
+    <value>{0}: {1} встановлено на {2}.</value>
   </data>
   <data name="DeviceStatus_Offline" xml:space="preserve">
     <value>Офлайн</value>
@@ -720,6 +735,9 @@
   <data name="Validation_SelectTime" xml:space="preserve">
     <value>Виберіть час.</value>
   </data>
+  <data name="Validation_SelectValue" xml:space="preserve">
+    <value>Виберіть значення.</value>
+  </data>
   <data name="Widget_ActionGone" xml:space="preserve">
     <value>Цієї дії більше не існує.</value>
   </data>
@@ -1016,6 +1034,9 @@
   </data>
   <data name="WorkflowEdit_TriggersMatch" xml:space="preserve">
     <value>Сценарій запускається, коли спрацьовують ці тригери.</value>
+  </data>
+  <data name="WorkflowEdit_Value" xml:space="preserve">
+    <value>Значення</value>
   </data>
   <data name="WorkflowEdit_Waits" xml:space="preserve">
     <value>Очікування: {0}</value>

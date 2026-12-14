@@ -23,6 +23,11 @@ public sealed class DeviceActionStep : WorkflowStep
     public int DeviceActionId { get; set; }
 
     public DeviceAction DeviceAction { get; set; } = null!;
+
+    /// <summary>
+    /// The value of the action parameter, normalized by <see cref="Shared.ActionParameter.TryNormalize"/>, or null for an action without one.
+    /// </summary>
+    public string? Value { get; set; }
 }
 
 /// <summary>

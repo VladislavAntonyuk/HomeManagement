@@ -8,4 +8,10 @@ namespace HomeManagement.Shared;
 /// <param name="Action">Display name of the action.</param>
 /// <param name="CommandType">How the action is used.</param>
 /// <param name="Command">Key of the action, used as the last part of the telemetry or command topic.</param>
-public record DeviceAction(string Action, CommandType CommandType, string Command);
+public record DeviceAction(string Action, CommandType CommandType, string Command)
+{
+    /// <summary>
+    /// The value a <see cref="CommandType.Post"/> action takes, sent in the command payload, or null when it takes none.
+    /// </summary>
+    public ActionParameter? Parameter { get; init; }
+}

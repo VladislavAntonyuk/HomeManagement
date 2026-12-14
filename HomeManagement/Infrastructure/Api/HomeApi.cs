@@ -58,9 +58,10 @@ public static class HomeApi
     private static async Task<Results<Ok<OperationResultDto>, ProblemHttpResult>> RunDeviceActionAsync(
         int deviceId,
         int actionId,
+        RunActionRequest? request,
         DeviceService deviceService,
         CancellationToken token)
-        => ToHttpResult(await deviceService.RunActionAsync(deviceId, actionId, token));
+        => ToHttpResult(await deviceService.RunActionAsync(deviceId, actionId, request?.Value, token));
 
     private static async Task<List<WorkflowDto>> GetWorkflowsAsync(WorkflowService workflowService, CancellationToken token)
         => [.. (await workflowService.GetWorkflowsAsync(token)).Select(x => x.ToDto())];
@@ -83,6 +84,7 @@ public static class HomeApi
         {
             OperationStatus.Succeeded => TypedResults.Ok(result.ToDto()),
             OperationStatus.NotFound => TypedResults.Problem(result.Message, statusCode: StatusCodes.Status404NotFound),
+            OperationStatus.Invalid => TypedResults.Problem(result.Message, statusCode: StatusCodes.Status400BadRequest),
             OperationStatus.Unavailable => TypedResults.Problem(result.Message, statusCode: StatusCodes.Status503ServiceUnavailable),
             _ => TypedResults.Problem(result.Message, statusCode: StatusCodes.Status502BadGateway)
         };

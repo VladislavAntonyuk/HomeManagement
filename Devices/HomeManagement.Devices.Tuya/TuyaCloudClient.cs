@@ -49,6 +49,26 @@ public sealed class TuyaCloudClient(HttpClient httpClient, IOptions<TuyaOptions>
         }
     }
 
+    /// <summary>
+    /// All data points of the device by the thing model, including those the standard instruction set leaves out, e.g. the mode of a dehumidifier.
+    /// The cloud keeps them while the device is offline, so they may be stale then.
+    /// </summary>
+    public async Task<IReadOnlyList<TuyaDataPoint>> GetPropertiesAsync(string deviceId, CancellationToken token)
+    {
+        var result = await SendAsync(HttpMethod.Get, $"/v2.0/cloud/thing/{Uri.EscapeDataString(deviceId)}/shadow/properties", body: null, token);
+        return result.Deserialize(TuyaJsonContext.Default.TuyaProperties)?.Properties ?? throw new TuyaException("The Tuya cloud returned no properties.");
+    }
+
+    /// <summary>
+    /// Sets data points of the device by the thing model, including those the standard instruction set leaves out, e.g. mode to sleep.
+    /// </summary>
+    public async Task SetPropertiesAsync(string deviceId, JsonObject properties, CancellationToken token)
+    {
+        // The properties are sent as a JSON string inside the JSON body.
+        JsonObject body = new() { ["properties"] = properties.ToJsonString() };
+        await SendAsync(HttpMethod.Post, $"/v2.0/cloud/thing/{Uri.EscapeDataString(deviceId)}/shadow/properties/issue", body.ToJsonString(), token);
+    }
+
     private async Task<JsonNode?> SendAsync(HttpMethod method, string path, string? body, CancellationToken token)
     {
         var accessToken = await GetAccessTokenAsync(token);
@@ -169,10 +189,13 @@ public sealed record TuyaDevice(string Id, string? Name, bool Online, IReadOnlyL
 
 public sealed record TuyaDataPoint(string Code, JsonNode? Value);
 
+public sealed record TuyaProperties(IReadOnlyList<TuyaDataPoint>? Properties);
+
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web, PropertyNamingPolicy = JsonKnownNamingPolicy.SnakeCaseLower)]
 [JsonSerializable(typeof(TuyaResponse))]
 [JsonSerializable(typeof(TuyaTokenResult))]
 [JsonSerializable(typeof(TuyaDevice))]
+[JsonSerializable(typeof(TuyaProperties))]
 internal sealed partial class TuyaJsonContext : JsonSerializerContext;
 
 public sealed class TuyaException : Exception

@@ -3,12 +3,14 @@ using System.Text.Json.Serialization;
 namespace HomeManagement.Infrastructure.Mqtt;
 
 /// <summary>
-/// Command request sent to a device. The device only uses the topic, the response topic and the correlation data, so the payload is empty JSON.
+/// Command request sent to a device. Its payload is a <see cref="Shared.CommandRequest"/>: {"value":"55"}, or {} for an action without a parameter.
+/// The topic, response topic and correlation data come from the other properties.
 /// </summary>
 public sealed record DeviceCommandRequest(
     [property: JsonIgnore] string DeviceId,
     [property: JsonIgnore] string Command,
-    [property: JsonIgnore] string RequestId);
+    [property: JsonIgnore] string RequestId,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Value);
 
 /// <summary>
 /// Discriminator of the string payload of a device status topic.

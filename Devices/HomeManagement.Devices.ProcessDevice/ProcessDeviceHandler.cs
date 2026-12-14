@@ -27,7 +27,7 @@ public sealed class ProcessDeviceHandler(IOptions<CommandsSettings> commandsOpti
 
     public IReadOnlyList<DeviceAction> GetActions() => _actions;
 
-    public async Task<CommandResponse> ExecuteAsync(string command, CancellationToken token)
+    public async Task<CommandResponse> ExecuteAsync(string command, string? value, CancellationToken token)
     {
         switch (command)
         {

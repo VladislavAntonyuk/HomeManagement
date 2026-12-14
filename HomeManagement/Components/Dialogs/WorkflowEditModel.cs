@@ -10,7 +10,8 @@ namespace HomeManagement.Components.Dialogs;
 /// </summary>
 public sealed record DeviceOption(int Id, string Name, IReadOnlyList<ActionOption> Actions);
 
-public sealed record ActionOption(int Id, string Name);
+/// <param name="Parameter">The value the action takes, which a step sets, or null when it takes none.</param>
+public sealed record ActionOption(int Id, string Name, HomeManagement.Shared.ActionParameter? Parameter = null);
 
 public enum TriggerKind
 {
@@ -262,6 +263,11 @@ public sealed class StepEditModel
 
     public int? ActionId { get; set; }
 
+    /// <summary>
+    /// The value of the action parameter, or null for an action without one.
+    /// </summary>
+    public string? Value { get; set; }
+
     public int? DelaySeconds { get; set; }
 
     public string? Title { get; set; }
@@ -272,12 +278,17 @@ public sealed class StepEditModel
 
     // Editor state, not saved.
 
+    /// <summary>
+    /// The parameter of the chosen action, or null when it takes none.
+    /// </summary>
+    public HomeManagement.Shared.ActionParameter? Parameter { get; set; }
+
     public string? Error { get; set; }
 
     public void SetKind(StepKind kind)
     {
         Kind = kind;
-        (DeviceId, ActionId, DelaySeconds, Title, MessageTemplate, Channels, Error) = (null, null, null, null, null, [], null);
+        (DeviceId, ActionId, Value, Parameter, DelaySeconds, Title, MessageTemplate, Channels, Error) = (null, null, null, null, null, null, null, [], null);
         if (kind is StepKind.Delay)
         {
             DelaySeconds = 10;
@@ -288,6 +299,7 @@ public sealed class StepEditModel
     public string? Validate() => Kind switch
     {
         StepKind.DeviceAction when ActionId is null => Strings.Validation_SelectDeviceAndAction,
+        StepKind.DeviceAction when Parameter is not null && !Parameter.TryNormalize(Value, out _, out _) => Strings.Validation_SelectValue,
         StepKind.Delay when DelaySeconds is null or <= 0 => Strings.Validation_DelayPositive,
         StepKind.Notify when string.IsNullOrWhiteSpace(Title) => Strings.Validation_EnterTitle,
         StepKind.Notify when string.IsNullOrWhiteSpace(MessageTemplate) => Strings.Validation_EnterMessage,
@@ -301,7 +313,7 @@ public sealed class StepEditModel
         switch (step)
         {
             case DeviceActionStep action:
-                (model.Kind, model.DeviceId, model.ActionId) = (StepKind.DeviceAction, action.DeviceAction.DeviceId, action.DeviceActionId);
+                (model.Kind, model.DeviceId, model.ActionId, model.Value, model.Parameter) = (StepKind.DeviceAction, action.DeviceAction.DeviceId, action.DeviceActionId, action.Value, action.DeviceAction.Parameter);
                 break;
             case DelayStep delay:
                 (model.Kind, model.DelaySeconds) = (StepKind.Delay, (int)delay.Delay.TotalSeconds);
@@ -319,7 +331,12 @@ public sealed class StepEditModel
     /// </summary>
     public WorkflowStep ToEntity(int order) => Kind switch
     {
-        StepKind.DeviceAction => new DeviceActionStep { Order = order, DeviceActionId = ActionId!.Value },
+        StepKind.DeviceAction => new DeviceActionStep
+        {
+            Order = order,
+            DeviceActionId = ActionId!.Value,
+            Value = Parameter is not null && Parameter.TryNormalize(Value, out var value, out _) ? value : null
+        },
         StepKind.Delay => new DelayStep { Order = order, Delay = TimeSpan.FromSeconds(DelaySeconds!.Value) },
         StepKind.Notify => new NotifyStep { Order = order, Title = Title!.Trim(), MessageTemplate = MessageTemplate!, Channels = Channels.Aggregate(NotificationChannels.None, (all, x) => all | x) },
         _ => throw new InvalidOperationException($"Unknown step kind '{Kind}'.")

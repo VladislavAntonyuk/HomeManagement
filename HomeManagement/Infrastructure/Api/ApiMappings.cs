@@ -23,7 +23,7 @@ public static class ApiMappings
             overview.Presence.LastSeenUtc,
             overview.Address,
             overview.Metrics,
-            [.. overview.Device.Actions.Select(x => new DeviceActionDto(x.Id, x.Action, x.CommandType))]);
+            [.. overview.Device.Actions.Select(x => new DeviceActionDto(x.Id, x.Action, x.CommandType, x.Parameter, overview.ActionValues.GetValueOrDefault(x.Id)))]);
 
         /// <summary>
         /// The address the device reported, or null when it did not report one.
@@ -46,7 +46,9 @@ public static class ApiMappings
             [.. value.Properties.Select(x => new DashboardWidgetPropertyDto(x.Property.Path, x.Property.Label, x.Property.Unit, x.Value))],
             value.IsError,
             value.UpdatedAtUtc,
-            value.Message);
+            value.Message,
+            widget.DeviceAction.Parameter,
+            value.ParameterValue);
     }
 
     extension(Workflow workflow)

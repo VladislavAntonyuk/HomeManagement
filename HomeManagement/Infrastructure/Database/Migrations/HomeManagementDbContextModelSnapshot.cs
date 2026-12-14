@@ -16,7 +16,7 @@ partial class HomeManagementDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261212123539_NotifyStepChannels";
+    public override string LastMigrationId => "20261214104921_FrigateClipToggle";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -112,6 +112,9 @@ partial class HomeManagementDbContextModelSnapshot : ModelSnapshot
 
                 b.Property<int>("DeviceId")
                     .HasColumnType("INTEGER");
+
+                b.Property<string>("Parameter")
+                    .HasColumnType("TEXT");
 
                 b.HasKey("Id");
 
@@ -227,6 +230,9 @@ partial class HomeManagementDbContextModelSnapshot : ModelSnapshot
 
                 b.Property<int>("DeviceActionId")
                     .HasColumnType("INTEGER");
+
+                b.Property<string>("Value")
+                    .HasColumnType("TEXT");
 
                 b.HasIndex("DeviceActionId");
 

@@ -1,0 +1,57 @@
+@using HomeManagement.Shared
+
+@* Edits the value of an action parameter: a switch for a toggle, a list of the values otherwise.
+   It only reports the chosen value; the caller decides whether to run the action or keep the value, e.g. in a workflow step. *@
+@if (Parameter is ToggleParameter)
+{
+    <MudSwitch @key="_version" T="bool" Value="@(Value == ToggleParameter.On)" ValueChanged="value => OnValueChanged(value ? ToggleParameter.On : ToggleParameter.Off)"
+               Label="@SwitchLabel" Color="Color.Primary" Disabled="Disabled" Class="@Class" />
+}
+else
+{
+    <MudSelect @key="_version" T="string" Value="@Value" ValueChanged="OnValueChanged" Label="@Label" Disabled="Disabled" Required="Required"
+               ToStringFunc="Format" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" Class="@Class">
+        @foreach (var value in Parameter.Values())
+        {
+            <MudSelectItem T="string" Value="@value">@Parameter.FormatValue(value)</MudSelectItem>
+        }
+    </MudSelect>
+}
+
+@code {
+    [Parameter, EditorRequired] public ActionParameter Parameter { get; set; } = null!;
+
+    /// <summary>
+    /// The normalized value, or null when it is not known.
+    /// </summary>
+    [Parameter] public string? Value { get; set; }
+
+    [Parameter] public EventCallback<string?> ValueChanged { get; set; }
+
+    [Parameter] public string? Label { get; set; }
+
+    [Parameter] public bool Disabled { get; set; }
+
+    [Parameter] public bool Required { get; set; }
+
+    [Parameter] public string? Class { get; set; }
+
+    /// <summary>
+    /// Shows on or off after the label of a switch, where the label alone does not say what it sets, e.g. "Value: On" in a workflow step.
+    /// </summary>
+    [Parameter] public bool ShowValue { get; set; }
+
+    private string? SwitchLabel => ShowValue ? $"{Label}: {Parameter.FormatValue(Value == ToggleParameter.On ? ToggleParameter.On : ToggleParameter.Off)}" : Label;
+
+    // The inner control keeps the value the user picked, even when the caller keeps its value, e.g. when the user cancels the confirmation.
+    // A new key after every change creates it again with the value the caller has now.
+    private int _version;
+
+    private async Task OnValueChanged(string? value)
+    {
+        await ValueChanged.InvokeAsync(value);
+        _version++;
+    }
+
+    private string? Format(string? value) => value is null ? null : Parameter.FormatValue(value);
+}

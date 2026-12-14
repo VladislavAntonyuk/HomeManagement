@@ -43,6 +43,9 @@ public partial class Devices(
     private static readonly string[] CommonActions = ["info", "restart", "shutdown"];
 
     private readonly HashSet<int> _expandedActions = [];
+
+    // The values set here, shown until the device reports the value, or for good when it does not report it.
+    private readonly Dictionary<int, string> _setValues = [];
     private List<Device>? _devices;
     private ITimer? _refreshTimer;
 
@@ -108,6 +111,52 @@ public partial class Devices(
         return index >= 0 ? index : CommonActions.Length;
     }
 
+    /// <summary>
+    /// An action with a parameter is a control that shows and sets its value, instead of a button.
+    /// </summary>
+    private static bool IsControl(DeviceAction action)
+        => action is { CommandType: HomeManagement.Shared.CommandType.Post, Parameter: not null };
+
+    private string? CurrentValue(DeviceOverview overview, DeviceAction action)
+        => overview.ActionValues.GetValueOrDefault(action.Id) ?? _setValues.GetValueOrDefault(action.Id);
+
+    /// <summary>
+    /// A changed value runs a Post action, so it is confirmed first, like a misclick on a button must not switch anything.
+    /// </summary>
+    private async Task SetValueAsync(Device device, DeviceAction action, string? value)
+    {
+        if (value is null || _runningActions.Contains(action.Id))
+        {
+            return;
+        }
+
+        var name = DisplayFormatter.FormatActionName(action.Action);
+        var display = action.Parameter!.FormatValue(value);
+        if (!await dialogService.ConfirmSetValueAsync(device.Name, name, display))
+        {
+            return;
+        }
+
+        _runningActions.Add(action.Id);
+        try
+        {
+            var result = await deviceService.RunActionAsync(device.Id, action.Id, value);
+            if (result.IsSuccess)
+            {
+                _setValues[action.Id] = value;
+                snackbar.Add(string.Format(Strings.Devices_ValueSet, device.Name, name, display), Severity.Success);
+            }
+            else
+            {
+                snackbar.Add(result with { Message = DisplayFormatter.FormatActionResult(result.Message) }, requireInteraction: true);
+            }
+        }
+        finally
+        {
+            _runningActions.Remove(action.Id);
+        }
+    }
+
     private bool IsExpanded(Device device) => ExpandedDevices?.Contains(device.Id) == true;
 
     private void ToggleDetails(Device device) => Toggle(ExpandedDevices ??= [], device);
@@ -168,6 +217,18 @@ public partial class Devices(
         if (action.CommandType == HomeManagement.Shared.CommandType.Get)
         {
             await ShowLiveAsync(device, action);
+            return;
+        }
+
+        if (_runningActions.Contains(action.Id))
+        {
+            return;
+        }
+
+        // A Post action sends a command to the device, so it is confirmed first; an Event action only shows the last occurrence.
+        if (action.CommandType == HomeManagement.Shared.CommandType.Post
+            && !await dialogService.ConfirmRunActionAsync(device.Name, DisplayFormatter.FormatActionName(action.Action)))
+        {
             return;
         }
 

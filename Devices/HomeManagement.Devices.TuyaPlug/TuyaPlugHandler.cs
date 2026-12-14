@@ -61,7 +61,7 @@ public sealed class TuyaPlugHandler(
 
     public IReadOnlyDictionary<string, string> GetMetrics() => FrozenDictionary<string, string>.Empty;
 
-    public async Task<CommandResponse> ExecuteAsync(string command, CancellationToken token)
+    public async Task<CommandResponse> ExecuteAsync(string command, string? value, CancellationToken token)
     {
         // DeviceAgent only sends commands of Post actions.
         var isOn = command == OnKey;

@@ -34,7 +34,7 @@
                     <div class="widget-full widget-output">
                         <div class="widget-output-header">
                             <MudText Typo="Typo.subtitle2">@Strings.WidgetEdit_CurrentOutput</MudText>
-                            @if (selected.CommandType == CommandType.Post)
+                            @if (selected is { CommandType: CommandType.Post, Parameter: null })
                             {
                                 <MudButton Variant="Variant.Outlined" Color="Color.Primary" Size="Size.Small" StartIcon="@Icons.Material.Rounded.PlayArrow"
                                            OnClick="RunActionAsync" Disabled="_isRunning">

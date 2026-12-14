@@ -47,7 +47,7 @@ void h4setup() {
 }
 
 #pragma region Commands
-CommandResult handleCommand(const String& command) {
+CommandResult handleCommand(const String& command, const String&) {
   if (command != "lamp/on" && command != "lamp/off") {
     return { false, "Unknown command '" + command + "'." };
   }

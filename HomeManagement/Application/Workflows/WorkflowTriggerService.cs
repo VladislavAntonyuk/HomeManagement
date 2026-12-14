@@ -446,7 +446,7 @@ public class WorkflowTriggerService(
     {
         if (!tick.SourceActionResults.TryGetValue(action.Id, out var result))
         {
-            result = await deviceActionExecutor.ExecuteAsync(action.Device, action, token);
+            result = await deviceActionExecutor.ExecuteAsync(action.Device, action, token: token);
             tick.SourceActionResults[action.Id] = result;
         }
 

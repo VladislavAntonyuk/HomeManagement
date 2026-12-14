@@ -19,6 +19,20 @@ public static class ComponentExtensions
             });
             return await dialog.Result is { Canceled: false };
         }
+
+        /// <summary>
+        /// Asks before a control sets the value of an action, because that runs a command on the device, like a button does.
+        /// </summary>
+        /// <returns>True when the user confirmed.</returns>
+        public Task<bool> ConfirmSetValueAsync(string deviceName, string actionName, string displayValue)
+            => dialogService.ConfirmAsync(actionName, string.Format(Strings.Devices_SetValueConfirm, actionName, deviceName, displayValue), Strings.Devices_SetValue);
+
+        /// <summary>
+        /// Asks before a Post action runs, because it sends a command to the device, e.g. Restart; a misclick must not run it.
+        /// </summary>
+        /// <returns>True when the user confirmed.</returns>
+        public Task<bool> ConfirmRunActionAsync(string deviceName, string actionName)
+            => dialogService.ConfirmAsync(actionName, string.Format(Strings.Devices_RunConfirm, actionName, deviceName), Strings.Common_Run);
     }
 
     extension(ISnackbar snackbar)

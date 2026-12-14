@@ -8,12 +8,14 @@ using DeviceTopics = HomeManagement.Shared.DeviceTopics;
 
 namespace HomeManagement.Application.DeviceManagement;
 
+/// <param name="ActionValues">The current values of the actions with a parameter, by action id, for those the device reports.</param>
 public sealed record DeviceOverview(
     Device Device,
     DevicePresence Presence,
     DeviceInfo? Info,
     DateTimeOffset? InfoReceivedAtUtc,
-    IReadOnlyList<DeviceMetricDto> Metrics);
+    IReadOnlyList<DeviceMetricDto> Metrics,
+    IReadOnlyDictionary<int, string> ActionValues);
 
 public sealed record DeviceStatusSummary(int Total, int Online, int Offline, int NotResponding);
 
@@ -58,8 +60,15 @@ public sealed class DeviceService(
             stateStore.GetPresence(device.DeviceId),
             info,
             info is null ? null : stateStore.GetTelemetry(device.DeviceId, DeviceTopics.InfoKey)?.ReceivedAtUtc,
-            info is null ? [] : DisplayFormatter.FormatMetrics(info));
+            info is null ? [] : DisplayFormatter.FormatMetrics(info),
+            device.Actions
+                .Select(x => (x.Id, Value: actionExecutor.GetCurrentValue(device, x)))
+                .Where(x => x.Value is not null)
+                .ToDictionary(x => x.Id, x => x.Value!));
     }
+
+    /// <inheritdoc cref="DeviceActionExecutor.GetCurrentValue"/>
+    public string? GetCurrentValue(Device device, DeviceAction action) => actionExecutor.GetCurrentValue(device, action);
 
     public async Task<DeviceStatusSummary> GetStatusSummaryAsync(CancellationToken token = default)
     {
@@ -74,19 +83,21 @@ public sealed class DeviceService(
             counts.GetValueOrDefault(DevicePresenceStatus.NotResponding));
     }
 
-    public Task<OperationResult> RunActionAsync(int deviceId, int actionId, CancellationToken token = default)
-        => RunActionAsync(x => x.Id == deviceId, x => x.Id == actionId, Strings.Device_NotFound, Strings.Action_NotFound, token);
+    /// <param name="value">The value of the action parameter, or null for an action without one.</param>
+    public Task<OperationResult> RunActionAsync(int deviceId, int actionId, string? value = null, CancellationToken token = default)
+        => RunActionAsync(x => x.Id == deviceId, x => x.Id == actionId, value, Strings.Device_NotFound, Strings.Action_NotFound, token);
 
     /// <summary>
     /// Runs an action of a device the caller already loaded, e.g. with <see cref="ListAsync"/>.
     /// </summary>
-    public async Task<OperationResult> RunActionAsync(Device device, DeviceAction action, CancellationToken token = default)
+    public async Task<OperationResult> RunActionAsync(Device device, DeviceAction action, string? value = null, CancellationToken token = default)
     {
-        var result = await actionExecutor.ExecuteAsync(device, action, token);
+        var result = await actionExecutor.ExecuteAsync(device, action, value, token);
         return result switch
         {
             ActionSucceeded => OperationResult.Success(result.Message),
             ActionDeviceOffline or ActionValueMissing => OperationResult.Unavailable(result.Message),
+            ActionInvalidValue => OperationResult.Invalid(result.Message),
             ActionFailed => OperationResult.Failure(result.Message)
         };
     }
@@ -158,6 +169,7 @@ public sealed class DeviceService(
     private async Task<OperationResult> RunActionAsync(
         Expression<Func<Device, bool>> devicePredicate,
         Func<DeviceAction, bool> actionPredicate,
+        string? value,
         string deviceNotFound,
         string actionNotFound,
         CancellationToken token)
@@ -174,6 +186,6 @@ public sealed class DeviceService(
             return OperationResult.NotFound($"{actionNotFound} on '{device.Name}'.");
         }
 
-        return await RunActionAsync(device, action, token);
+        return await RunActionAsync(device, action, value, token);
     }
 }

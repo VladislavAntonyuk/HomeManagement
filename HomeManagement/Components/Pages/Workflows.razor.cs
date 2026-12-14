@@ -66,6 +66,8 @@ public partial class Workflows(
 
     private static string FormatStep(WorkflowStep step) => step switch
     {
+        DeviceActionStep { DeviceAction.Parameter: { } parameter, Value: { } value } action
+            => $"{action.DeviceAction.Device.Name}: {action.DeviceAction.Action} = {parameter.FormatValue(value)}",
         DeviceActionStep action => $"{action.DeviceAction.Device.Name}: {action.DeviceAction.Action}",
         DelayStep delay => string.Format(Strings.Workflows_StepWait, DisplayFormatter.FormatDuration(delay.Delay)),
         NotifyStep notify => string.Format(Strings.Workflows_StepNotify, notify.Title, string.Join(", ", notify.Channels.Split().Select(x => x.DisplayName())))
@@ -132,5 +134,5 @@ public partial class Workflows(
             .Select(x => new DeviceOption(
                 x.Id,
                 x.Name,
-                [.. x.Actions.OrderBy(a => a.Action, StringComparer.CurrentCultureIgnoreCase).Select(a => new ActionOption(a.Id, a.Action))]))];
+                [.. x.Actions.OrderBy(a => a.Action, StringComparer.CurrentCultureIgnoreCase).Select(a => new ActionOption(a.Id, a.Action, a.Parameter))]))];
 }

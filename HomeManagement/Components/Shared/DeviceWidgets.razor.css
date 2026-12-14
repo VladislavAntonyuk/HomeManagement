@@ -109,6 +109,19 @@
     min-width: 0;
 }
 
+.widget-control {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-bottom: 0.5rem;
+}
+
+.widget-control ::deep .widget-control-field {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+}
+
 .widget-body ::deep .widget-value {
     font-weight: 700;
     font-variant-numeric: tabular-nums;

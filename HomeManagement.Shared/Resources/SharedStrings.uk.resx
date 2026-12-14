@@ -51,6 +51,12 @@
   <data name="Never" xml:space="preserve">
     <value>ніколи</value>
   </data>
+  <data name="ParameterOff" xml:space="preserve">
+    <value>Вимкнено</value>
+  </data>
+  <data name="ParameterOn" xml:space="preserve">
+    <value>Увімкнено</value>
+  </data>
   <data name="SecondsAgo" xml:space="preserve">
     <value>{0} с тому</value>
   </data>

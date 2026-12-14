@@ -28,7 +28,7 @@ public class WorkflowTriggerPreviewService(
             return new WorkflowTriggerPreview(Strings.Widget_ActionGone, null, []);
         }
 
-        var execution = await deviceActionExecutor.ExecuteAsync(action.Device, action, token);
+        var execution = await deviceActionExecutor.ExecuteAsync(action.Device, action, token: token);
         if (!execution.IsSuccess)
         {
             return new WorkflowTriggerPreview(execution.Message, execution.RawResponse, []);

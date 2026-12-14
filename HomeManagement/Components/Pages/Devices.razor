@@ -46,7 +46,8 @@
                 var presence = overview.Presence;
                 var isExpanded = IsExpanded(device);
                 var showAllActions = _expandedActions.Contains(device.Id);
-                var orderedActions = OrderActions(device.Actions);
+                var controls = device.Actions.Where(IsControl).OrderBy(x => x.Action, StringComparer.CurrentCultureIgnoreCase).ToList();
+                var orderedActions = OrderActions(device.Actions.Where(x => !IsControl(x)));
                 var visibleActions = showAllActions ? orderedActions : orderedActions.Take(CollapsedActionCount);
                 <section @key="device.Id" class="device-card" style="--device-status-color: @GetStatusCssColor(presence)">
                     <div class="device-card-header">
@@ -76,7 +77,25 @@
                         <MudText Typo="Typo.body2" Class="mud-text-secondary device-description">@device.Description</MudText>
                     }
 
-                    @if (device.Actions.Count > 0)
+                    @if (controls.Count > 0)
+                    {
+                        <div class="device-controls">
+                            @foreach (var action in controls)
+                            {
+                                var isRunning = _runningActions.Contains(action.Id);
+                                <div @key="action.Id" class="device-control">
+                                    <ActionParameterField Parameter="action.Parameter!" Value="@CurrentValue(overview, action)" Label="@DisplayFormatter.FormatActionName(action.Action)"
+                                                          ValueChanged="value => SetValueAsync(device, action, value)" Disabled="@(!presence.IsOnline || isRunning)" Class="device-control-field" />
+                                    @if (isRunning)
+                                    {
+                                        <MudProgressCircular Indeterminate="true" Size="Size.Small" Class="device-control-spinner" />
+                                    }
+                                </div>
+                            }
+                        </div>
+                    }
+
+                    @if (orderedActions.Count > 0)
                     {
                         <div class="device-actions">
                             @foreach (var action in visibleActions)
@@ -92,13 +111,13 @@
                                     @DisplayFormatter.FormatActionName(action.Action)
                                 </MudButton>
                             }
-                            @if (device.Actions.Count > CollapsedActionCount)
+                            @if (orderedActions.Count > CollapsedActionCount)
                             {
                                 <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Default" Class="device-action"
                                            EndIcon="@(showAllActions ? Icons.Material.Filled.ExpandLess : Icons.Material.Filled.ExpandMore)"
                                            aria-expanded="@(showAllActions ? "true" : "false")"
                                            OnClick="() => Toggle(_expandedActions, device)">
-                                    @(showAllActions ? Strings.Devices_ShowLess : string.Format(Strings.Devices_More, device.Actions.Count - CollapsedActionCount))
+                                    @(showAllActions ? Strings.Devices_ShowLess : string.Format(Strings.Devices_More, orderedActions.Count - CollapsedActionCount))
                                 </MudButton>
                             }
                         </div>

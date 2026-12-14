@@ -15,7 +15,7 @@ public interface IHomeManagementApi
     Task<List<DeviceDto>> GetDevicesAsync(CancellationToken token = default);
 
     [Post(ApiRoutes.DeviceAction)]
-    Task<OperationResultDto> RunDeviceActionAsync(int deviceId, int actionId, CancellationToken token = default);
+    Task<OperationResultDto> RunDeviceActionAsync(int deviceId, int actionId, [Body] RunActionRequest request, CancellationToken token = default);
 
     [Get(ApiRoutes.Workflows)]
     Task<List<WorkflowDto>> GetWorkflowsAsync(CancellationToken token = default);

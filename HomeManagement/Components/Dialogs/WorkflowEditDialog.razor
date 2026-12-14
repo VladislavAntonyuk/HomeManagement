@@ -287,12 +287,16 @@
                                                     <MudSelectItem T="int?" Value="@device.Id">@device.Name</MudSelectItem>
                                                 }
                                             </MudSelect>
-                                            <MudSelect T="int?" @bind-Value="step.ActionId" Label="@Strings.Common_Action" Required="true" Disabled="@(step.DeviceId is null)" ToStringFunc="ActionName" Variant="Variant.Outlined">
+                                            <MudSelect T="int?" Value="@step.ActionId" ValueChanged="value => OnStepActionChanged(step, value)" Label="@Strings.Common_Action" Required="true" Disabled="@(step.DeviceId is null)" ToStringFunc="ActionName" Variant="Variant.Outlined">
                                                 @foreach (var action in ActionsOf(step.DeviceId))
                                                 {
                                                     <MudSelectItem T="int?" Value="@action.Id">@action.Name</MudSelectItem>
                                                 }
                                             </MudSelect>
+                                            @if (step.Parameter is { } parameter)
+                                            {
+                                                <ActionParameterField Parameter="parameter" @bind-Value="step.Value" Label="@Strings.WorkflowEdit_Value" Required="true" ShowValue="true" />
+                                            }
                                             break;
                                         case StepKind.Delay:
                                             <MudNumericField T="int?" @bind-Value="step.DelaySeconds" Label="@Strings.WorkflowEdit_Delay" Required="true" Min="1" Variant="Variant.Outlined"

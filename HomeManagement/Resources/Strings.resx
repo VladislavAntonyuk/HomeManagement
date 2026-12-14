@@ -15,6 +15,9 @@
   <data name="Action_DeviceOffline" xml:space="preserve">
     <value>&apos;{0}&apos; is offline.</value>
   </data>
+  <data name="Action_InvalidValue" xml:space="preserve">
+    <value>Invalid value for {0}: {1}</value>
+  </data>
   <data name="Action_NoEventSinceStart" xml:space="preserve">
     <value>No &apos;{0}&apos; from &apos;{1}&apos; since the hub started.</value>
   </data>
@@ -210,6 +213,15 @@
   <data name="Devices_Seen" xml:space="preserve">
     <value>Seen {0}</value>
   </data>
+  <data name="Devices_RunConfirm" xml:space="preserve">
+    <value>Run {0} on {1}?</value>
+  </data>
+  <data name="Devices_SetValue" xml:space="preserve">
+    <value>Set</value>
+  </data>
+  <data name="Devices_SetValueConfirm" xml:space="preserve">
+    <value>Set {0} of {1} to {2}?</value>
+  </data>
   <data name="Devices_ShowLess" xml:space="preserve">
     <value>Show less</value>
   </data>
@@ -227,6 +239,9 @@
   </data>
   <data name="Devices_StatusUnknown" xml:space="preserve">
     <value>Unknown status. Last message {0}.</value>
+  </data>
+  <data name="Devices_ValueSet" xml:space="preserve">
+    <value>{0}: {1} set to {2}.</value>
   </data>
   <data name="DeviceStatus_Offline" xml:space="preserve">
     <value>Offline</value>
@@ -720,6 +735,9 @@
   <data name="Validation_SelectTime" xml:space="preserve">
     <value>Select a time.</value>
   </data>
+  <data name="Validation_SelectValue" xml:space="preserve">
+    <value>Select a value.</value>
+  </data>
   <data name="Widget_ActionGone" xml:space="preserve">
     <value>The action no longer exists.</value>
   </data>
@@ -1016,6 +1034,9 @@
   </data>
   <data name="WorkflowEdit_TriggersMatch" xml:space="preserve">
     <value>The workflow runs when these triggers match.</value>
+  </data>
+  <data name="WorkflowEdit_Value" xml:space="preserve">
+    <value>Value</value>
   </data>
   <data name="WorkflowEdit_Waits" xml:space="preserve">
     <value>Waits {0}</value>

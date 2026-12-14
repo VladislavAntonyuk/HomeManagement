@@ -100,6 +100,33 @@
     overflow-wrap: anywhere;
 }
 
+.device-controls {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+    align-items: center;
+    gap: 0.75rem;
+}
+
+.device-control {
+    position: relative;
+    display: flex;
+    align-items: center;
+    min-width: 0;
+}
+
+.device-control ::deep .device-control-field {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+}
+
+.device-control ::deep .device-control-spinner {
+    position: absolute;
+    inset-inline-end: 2.25rem;
+    width: 1rem !important;
+    height: 1rem !important;
+}
+
 .device-actions {
     display: flex;
     flex-wrap: wrap;

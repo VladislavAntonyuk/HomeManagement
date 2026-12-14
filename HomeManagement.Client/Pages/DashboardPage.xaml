@@ -133,7 +133,7 @@
                                             <Label Text="{Binding Text}" Style="{StaticResource BigValue}" FontSize="24" VerticalOptions="Center"
                                                    IsVisible="{Binding IsSingleValue}" Opacity="{IsOnline ? 1.0 : 0.6}" />
                                             <Grid IsVisible="{Binding CanRun}" VerticalOptions="Center">
-                                                <Button Text="{x:Static AppResources.Run}" Command="{Binding RunCommand}" IsEnabled="{Binding IsOnline}" Style="{StaticResource SecondaryButton}" />
+                                                <Button Text="{Binding RunText}" Command="{Binding RunCommand}" IsEnabled="{Binding IsOnline}" Style="{StaticResource SecondaryButton}" />
                                                 <ActivityIndicator IsRunning="{Binding RunCommand.IsRunning}" IsVisible="{Binding RunCommand.IsRunning}"
                                                                    HeightRequest="20" WidthRequest="20" HorizontalOptions="Center" VerticalOptions="Center" />
                                             </Grid>

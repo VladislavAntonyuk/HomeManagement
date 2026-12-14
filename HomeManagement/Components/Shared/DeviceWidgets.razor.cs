@@ -104,6 +104,13 @@ public partial class DeviceWidgets(
 
     private async Task RunAsync(DashboardWidget widget)
     {
+        // Only Post widgets have a Run button; it sends a command to the device, so it is confirmed first.
+        if (_runningWidgets.Contains(widget.Id)
+            || !await dialogService.ConfirmRunActionAsync(widget.DeviceAction.Device.Name, DisplayFormatter.FormatActionName(widget.DeviceAction.Action)))
+        {
+            return;
+        }
+
         if (!_runningWidgets.Add(widget.Id))
         {
             return;
@@ -113,6 +120,38 @@ public partial class DeviceWidgets(
         {
             // The output shows in the widget, so only a failure needs a message.
             var result = await deviceService.RunActionAsync(widget.DeviceAction.DeviceId, widget.DeviceActionId);
+            if (!result.IsSuccess)
+            {
+                snackbar.Add(result);
+            }
+        }
+        finally
+        {
+            _runningWidgets.Remove(widget.Id);
+        }
+    }
+
+    /// <summary>
+    /// The control of an action with a parameter sets its value; it is confirmed first, because it runs a command.
+    /// </summary>
+    private async Task SetValueAsync(DashboardWidget widget, string? value)
+    {
+        var action = widget.DeviceAction;
+        if (value is null || action.Parameter is not { } parameter || _runningWidgets.Contains(widget.Id))
+        {
+            return;
+        }
+
+        if (!await dialogService.ConfirmSetValueAsync(action.Device.Name, DisplayFormatter.FormatActionName(action.Action), parameter.FormatValue(value)))
+        {
+            return;
+        }
+
+        _runningWidgets.Add(widget.Id);
+        try
+        {
+            // The control shows the new value once the device reports it, so only a failure needs a message.
+            var result = await deviceService.RunActionAsync(action.DeviceId, action.Id, value);
             if (!result.IsSuccess)
             {
                 snackbar.Add(result);
