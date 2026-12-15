@@ -12,6 +12,7 @@ builder.AddDotnetProject("homemanagement-client", "../HomeManagement.Client/Home
     .WaitFor(hub);
 
 builder.AddDotnetProject("homemanagement-devices-processdevice", "../Devices/HomeManagement.Devices.ProcessDevice/HomeManagement.Devices.ProcessDevice.csproj")
+    .WithEnvironment("DOTNET_ENVIRONMENT", "Demo")
     .WithReference(mqtt)
     .WithExplicitStart()
     .WaitFor(hub);

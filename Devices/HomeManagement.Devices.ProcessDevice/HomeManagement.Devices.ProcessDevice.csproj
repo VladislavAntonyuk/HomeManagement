@@ -22,6 +22,9 @@
 			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
 			<CopyToPublishDirectory>Never</CopyToPublishDirectory>
 		</Content>
+		<Content Update="appsettings.Demo.json">
+		  <CopyToPublishDirectory>Never</CopyToPublishDirectory>
+		</Content>
 		<!-- deploy.ps1 runs it on the device to install the systemd service. -->
 		<None Update="install.sh" CopyToPublishDirectory="PreserveNewest" />
 	</ItemGroup>

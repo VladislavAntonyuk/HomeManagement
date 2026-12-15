@@ -9,14 +9,14 @@ namespace BluetoothController.Client;
 
 public partial class MainPage : ContentPage
 {
-    public ObservableCollection<IDevice> Devices { get; set; } = new();
+    public ObservableCollection<IDevice> Devices { get; set; } = [];
 
-    public ObservableCollection<string> Commands { get; set; } = new()
-    {
+    public ObservableCollection<string> Commands { get; set; } =
+    [
         "GPIO",
         "REBOOT",
         "SHUTDOWN"
-    };
+    ];
 
     public MainPage()
     {
