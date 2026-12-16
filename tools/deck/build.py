@@ -32,7 +32,8 @@ P14 = "{http://schemas.microsoft.com/office/powerpoint/2010/main}media"
 # The speakers' own recordings, by the slide they sit on.
 VIDEO_ON_SLIDE = {"Home Management in action": "hub-demo",
                   "Blazor 11 - hidden tabs pause": "blazor-auto-pause",
-                  "aspire run - the whole house on one machine": "aspire-run"}
+                  "aspire run - the whole house on one machine": "aspire-run",
+                  "Home Management client": "maui-linux"}
 DECK_MEDIA = {}
 for _sl in prs.slides:
     for _sh in _sl.shapes:
@@ -1225,25 +1226,18 @@ for n, (label, before, after) in enumerate(XAML_ROWS):
 s = new_slide(CONTENT, "Home Management client", notes=(
     "HomeManagement.Client - один MAUI-проєкт: Dashboard, Devices, Workflows, Cameras і Settings. REST-контракти лежать у HomeManagement.Shared і використовуються і хабом, і застосунком через згенеровані Refit-клієнти. "
     "Авторизація - заголовок X-API-Key. П'ять платформ з одного коду, і жовтим - та, якої MAUI офіційно не підтримує: Linux."))
-pw = (W - 4 * 0.35) / 5
+# the speaker's recording of the client on Linux (1542 x 918), and the five platforms in a column on the right
+demo = movie(s, "maui-linux.mp4", X0, Y0, 6.85 * 1542 / 918, 6.85)
+cx = Emu(demo.left + demo.width).inches + 0.4; cw = XR - cx
+ph_ = (6.85 - 4 * 0.2) / 5
 for i, (cp, t, tfm) in enumerate([("E8EA", "Android", "net11.0-android"), ("E8EA", "iOS", "net11.0-ios"),
                                   ("E7F8", "macOS", "net11.0-maccatalyst"), ("E977", "Windows", "net11.0-windows"),
                                   ("E7F8", "Linux", "net11.0 + GTK4")]):
-    xx = X0 + i * (pw + 0.35)
-    rect(s, xx, Y0, pw, 2.9, LAV2, name=f"Platform {t}")
-    icon(s, cp, xx + (pw - 1.1) / 2, Y0 + 0.3, 1.1, YELLOW if t == "Linux" else PURPLE, DARK if t == "Linux" else WHITE)
-    tb(s, xx + 0.1, Y0 + 1.55, pw - 0.2, 0.55, t, 24, DARK, font=HEAD, align=PP_ALIGN.CENTER)
-    tb(s, xx + 0.1, Y0 + 2.15, pw - 0.2, 0.5, tfm, 15, GREY, font=CODE, align=PP_ALIGN.CENTER)
-tb(s, X0, Y0 + 3.35, 6, 0.55, "Pages", 24, PURPLE, font=HEAD)
-for i, t in enumerate(["Dashboard", "Devices", "Workflows", "Cameras", "Settings"]):
-    chip(s, X0 + i * 2.05, Y0 + 4.0, 1.85, t, PURPLE, WHITE, 18, 0.6)
-tb(s, X0 + 10.6, Y0 + 3.35, 7.8, 0.55, "Shared with the hub", 24, PURPLE, font=HEAD)
-tb(s, X0 + 10.6, Y0 + 4.0, XR - X0 - 10.6, 2.8, [
-    [("ApiContracts", {"font": CODE, "color": PURPLE}), (" in HomeManagement.Shared", {})],
-    "Generated Refit clients, X-API-Key auth",
-    "MJPEG camera streams proxied by the hub"], 21, DARK, spacing=8)
-tb(s, X0, Y0 + 4.95, 10.2, 1.9, ["Same ViewModels, XAML and services on all five platforms.",
-                                 "Only the host, storage and a few templates differ on Linux."], 21, GREY, spacing=8)
+    yy = Y0 + i * (ph_ + 0.2)
+    rect(s, cx, yy, cw, ph_, LAV2, name=f"Platform {t}")
+    icon(s, cp, cx + 0.25, yy + (ph_ - 0.8) / 2, 0.8, YELLOW if t == "Linux" else PURPLE, DARK if t == "Linux" else WHITE)
+    tb(s, cx + 1.3, yy + 0.18, cw - 1.45, 0.5, t, 22, DARK, font=HEAD)
+    tb(s, cx + 1.3, yy + 0.68, cw - 1.45, 0.4, tfm, 14, GREY, font=CODE)
 
 s = new_slide(CONTENT, "Where MAUI runs in .NET 11", notes=(
     "Офіційні цілі не змінилися: Android, iOS, Mac Catalyst і Windows через WinUI. У репозиторії dotnet/maui-labs з'явилися експериментальні бекенди від Microsoft: macOS на AppKit, Linux на GTK4 і Windows на WPF. "
