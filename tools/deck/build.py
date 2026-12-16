@@ -29,6 +29,10 @@ SEC_Y, SEC_G, THANKS = L["Section + Number Yellow"], L["Section + Number Green"]
 # so each run takes them from the input deck; media/ is only a fallback cache for a key the deck does not have yet.
 MEDIA_DIR = os.path.join(WORK, "media"); os.makedirs(MEDIA_DIR, exist_ok=True)
 P14 = "{http://schemas.microsoft.com/office/powerpoint/2010/main}media"
+# The speakers' own recordings, by the slide they sit on.
+VIDEO_ON_SLIDE = {"Home Management in action": "hub-demo",
+                  "Blazor 11 - hidden tabs pause": "blazor-auto-pause",
+                  "aspire run - the whole house on one machine": "aspire-run"}
 DECK_MEDIA = {}
 for _sl in prs.slides:
     for _sh in _sl.shapes:
@@ -38,6 +42,10 @@ for _sl in prs.slides:
             _embed = _sh._element.find(".//" + P14).get(qn("r:embed"))
             _poster = _sh._element.find(".//" + qn("a:blip")).get(qn("r:embed"))
             DECK_MEDIA[_sh.name] = {"video": _sl.part.related_part(_embed).blob, "poster": _sl.part.related_part(_poster).blob}
+            # a video the speaker inserted in PowerPoint keeps its file name, so also file it under the slide's own key
+            _key = VIDEO_ON_SLIDE.get(_sl.shapes.title.text if _sl.shapes.title is not None else None)
+            if _key and _key not in DECK_MEDIA:
+                DECK_MEDIA[_key] = DECK_MEDIA[_sh.name]
 
 
 def media_file(key, kind="image"):
@@ -172,8 +180,8 @@ def icon(s, cp, x, y, d=1.1, bg=PURPLE, fg=WHITE):
     pad = d * 0.24
     s.shapes.add_picture(icon_png(cp, fg), Inches(x + pad), Inches(y + pad), Inches(d - 2 * pad), Inches(d - 2 * pad))
 
-def arrow(s, x1, y1, x2, y2, color=GREY, width=2.5, both=False, head=True):
-    c = s.shapes.add_connector(MSO_CONNECTOR.STRAIGHT, Inches(x1), Inches(y1), Inches(x2), Inches(y2))
+def arrow(s, x1, y1, x2, y2, color=GREY, width=2.5, both=False, head=True, elbow=False):
+    c = s.shapes.add_connector(MSO_CONNECTOR.ELBOW if elbow else MSO_CONNECTOR.STRAIGHT, Inches(x1), Inches(y1), Inches(x2), Inches(y2))
     c.line.color.rgb = rgb(color); c.line.width = Pt(width)
     ln = c.line._get_or_add_ln()
     if both: etree.SubElement(ln, qn("a:headEnd"), type="triangle")
@@ -356,7 +364,7 @@ def home_map(s, hl, y=Y0, compact=False):
     # devices
     dx, dw = X0, 3.9
     txt(dx, y, dw, 0.45, "Devices", "devices", 20, PURPLE, HEAD)
-    devs = [("E964", "ESP8266, ESP32-C6", "Arduino sensors, BLE"), ("E701", "Pico W", "nanoFramework fridge"), ("E950", "Orange Pi", ".NET 11 process device"),
+    devs = [("E964", "ESP8266, ESP32-C6", "Arduino sensors, BLE"), ("E701", "Raspberry Pi Pico W", "nanoFramework fridge"), ("E950", "Orange Pi", ".NET 11 process device"),
             ("E722", "Cameras", "Frigate module")]
     for i, (cp, t, d) in enumerate(devs):
         yy = y + 0.55 + i * 1.2
@@ -372,41 +380,47 @@ def home_map(s, hl, y=Y0, compact=False):
     for i, t in enumerate(["Mosquitto", "MQTT v5", "twin, status,", "telemetry,", "commands"]):
         tb(s, bx + 0.1, y + 2.55 + i * 0.45, bw - 0.2, 0.45, t, 18 if i < 2 else 16, WHITE if on("broker") else GREY,
            font=HEAD if i < 2 else None, align=PP_ALIGN.CENTER)
-    # hub
+    # hub: one row per client, so every arrow lands on the hub itself
     hx, hw = bx + bw + 0.75, 4.6
     txt(hx, y, hw, 0.45, "Hub on .NET 11", "hub", 20, PURPLE, HEAD)
-    box(hx, y + 0.55, hw, 3.35, "hub", PURPLE)
-    for i, (cp, t) in enumerate([("F22C", "Workflows"), ("E80F", "Blazor UI"), ("E943", "REST API + MCP")]):
-        yy = y + 0.8 + i * 1.0
+    box(hx, y + 0.55, hw, 4.65, "hub", PURPLE)
+    for i, (cp, t) in enumerate([("E943", "REST API"), ("E80F", "Blazor UI"), ("E71B", "MCP server"), ("F22C", "Workflows, alerts")]):
+        yy = y + 0.72 + i * 1.2
         icon(s, cp, hx + 0.25, yy, 0.7, WHITE if on("hub") else MUTED_BG, PURPLE if on("hub") else MUTED)
         tb(s, hx + 1.15, yy, hw - 1.3, 0.7, t, 19, WHITE if on("hub") else MUTED, anchor=MSO_ANCHOR.MIDDLE)
-    box(hx, y + 4.1, hw, 1.1, "data", NAVY)
-    icon(s, "E7B8", hx + 0.25, y + 4.3, 0.7, WHITE if on("data") else MUTED_BG, NAVY if on("data") else MUTED)
-    tb(s, hx + 1.15, y + 4.1, hw - 1.3, 1.1, "EF Core 11 + SQLite", 19, WHITE if on("data") else MUTED, anchor=MSO_ANCHOR.MIDDLE)
     # clients + ai
     cx = hx + hw + 0.75; cw = XR - cx
     txt(cx, y, cw, 0.45, "Clients", "clients", 20, PURPLE, HEAD)
     for i, (cp, t, z) in enumerate([("E8EA", ".NET MAUI app", "clients"), ("E774", "Blazor web", "clients"),
-                                    ("E99A", "AI agents (MCP)", "ai"), ("E8BD", "Telegram", "clients")]):
+                                    ("E99A", "AI agents (MCP)", "ai"), ("E8BD", "Telegram, ntfy", "clients")]):
         yy = y + 0.55 + i * 1.2
         box(cx, yy, cw, 1.05, z, LAV2)
         ic(cp, cx + 0.15, yy + 0.15, 0.75, z, NAVY if z == "clients" else RED)
         txt(cx + 1.05, yy, cw - 1.1, 1.05, t, z, 18, DARK, HEAD, anchor=MSO_ANCHOR.MIDDLE)
+    # bottom row: development under devices and broker, the database under the hub and clients
+    by, bh = y + 5.6, 0.9
+    box(X0, by, bx + bw - X0, bh, "dev", LAV)
+    icon(s, "E943", X0 + 0.2, by + 0.1, 0.7, PURPLE if on("dev") else MUTED)
+    txt(X0 + 1.1, by, bx + bw - X0 - 1.2, bh,
+        [[("Development", {"font": HEAD})], [("Aspire, deploy scripts, tests, Claude Code", {})]],
+        "dev", 16, DARK, anchor=MSO_ANCHOR.MIDDLE)
+    box(hx, by, XR - hx, bh, "data", NAVY)
+    icon(s, "E7B8", hx + 0.25, by + 0.1, 0.7, WHITE if on("data") else MUTED_BG, NAVY if on("data") else MUTED)
+    tb(s, hx + 1.15, by, XR - hx - 1.3, bh, "EF Core 11 + SQLite: devices, workflows, history", 19,
+       WHITE if on("data") else MUTED, anchor=MSO_ANCHOR.MIDDLE)
     # arrows
     for i in range(4):
         yy = y + 1.07 + i * 1.2
         arrow(s, dx + dw + 0.08, yy, bx - 0.08, yy, TEAL if on("devices") or on("broker") else MUTED, 2, both=True)
-    for yy in (y + 1.5, y + 3.0):
+    for yy in (y + 1.07, y + 4.67):
         arrow(s, bx + bw + 0.08, yy, hx - 0.08, yy, TEAL if on("broker") or on("hub") else MUTED, 2, both=True)
+    client_col = NAVY if on("clients") or on("ai") or on("hub") else MUTED
     for i in range(4):
         yy = y + 1.07 + i * 1.2
-        arrow(s, hx + hw + 0.08, yy, cx - 0.08, yy, NAVY if on("clients") or on("ai") or on("hub") else MUTED, 2, both=True)
-    # dev bar
-    box(X0, y + 5.45, W, 0.95, "dev", LAV)
-    icon(s, "E943", X0 + 0.2, y + 5.55, 0.75, PURPLE if on("dev") else MUTED)
-    txt(X0 + 1.2, y + 5.45, W - 1.4, 0.95,
-        [[("Development:  ", {"font": HEAD}), ("Aspire AppHost, deploy scripts, tests, Claude Code instructions", {})]],
-        "dev", 19, DARK, anchor=MSO_ANCHOR.MIDDLE)
+        # notifications only go out of the hub
+        arrow(s, hx + hw + 0.08, yy, cx - 0.08, yy, client_col, 2, both=i < 3)
+    data_col = NAVY if on("data") or on("hub") else MUTED
+    arrow(s, hx + hw / 2, y + 5.2 + 0.06, hx + hw / 2, by - 0.06, data_col, 2, both=True)
 
 def map_slide(title, hl, notes, caption=None):
     s = new_slide(CONTENT, title, notes=notes)
@@ -494,9 +508,9 @@ def video_placeholder(s, caption):
 
 
 s = new_slide(CONTENT, "Home Management in action", notes="")
-# the speaker's screenshot of the live hub, and the two boards in a column on the right
-shot = photo(s, "hub-screenshot.png", X0, Y0, 6.85)
-cx = X0 + Emu(shot.width).inches + 0.4; cw = XR - cx
+# the speaker's recording of the live hub on the content grid (2792 x 1812), and the two boards in a column on the right
+demo = movie(s, "hub-demo.mp4", X0, Y0, 6.85 * 2792 / 1812, 6.85)
+cx = Emu(demo.left + demo.width).inches + 0.4; cw = XR - cx
 OPI_CROP = (0.0526, 0.4150, 0, 0)
 oh = cw / cropped_width("orange-pi-5-pro.jpg", 1, OPI_CROP)
 photo(s, "orange-pi-5-pro.jpg", cx, Y0, oh, OPI_CROP)
@@ -506,9 +520,7 @@ ew = cropped_width("esp32-c6.png", eh)
 photo(s, "esp32-c6.png", cx + (cw - ew) / 2, Y0 + oh + 0.5, eh)
 tb(s, cx, Y0 + 6.85 - 0.4, cw, 0.4, "ESP32-C6: the Bluetti bridge", 15, DARK, font=HEAD, align=PP_ALIGN.CENTER)
 
-map_slide("The house we will walk through", [], (
-    "Це карта, яку ви побачите на початку кожної доповіді. Зліва пристрої, далі брокер Mosquitto, у центрі хаб на .NET 11 з базою, справа клієнти й AI-агенти, "
-    "а внизу процес розробки. Кожна доповідь підсвічує свою частину будинку, тож буде видно, як усі теми з'єднуються в одну систему."))
+map_slide("The house we will walk through", [], "")
 
 # 5. Agenda
 s = new_slide(CONTENT, "Today at .NET Conf 2026 Ukraine", notes=(
