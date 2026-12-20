@@ -181,6 +181,8 @@ There is no away mode switch: create workflows for it on the Workflows page, so 
 
 A Notify message can use every property of the value a device trigger read, as `{Trigger.Result.<property>}` or `{Trigger[0].Result.<property>}` for a given trigger.
 `{Trigger.*}` is the trigger that ran the workflow: the event that just happened, such as the detection, otherwise the first matching trigger.
+It can also use the result of every step that ran before it, as `{Step[0].Message}` for the first step, `{Step[1].Message}` for the second, and `{LastStep.Message}` for the step just before it.
+Each step also has `Type` and `Success`; a device action step has `Device`, `Action`, `Value`, and every property of its result, as `{Step[0].Message.<property>}`.
 Placeholder names are not case sensitive, and a placeholder that matches nothing stays in the message as written.
 
 ## Broker

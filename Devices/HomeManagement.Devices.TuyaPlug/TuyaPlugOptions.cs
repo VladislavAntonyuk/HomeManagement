@@ -8,7 +8,7 @@ namespace HomeManagement.Devices.TuyaPlug;
 public class TuyaPlugOptions
 {
     /// <summary>
-    /// Data point that switches the outlet. Single-outlet plugs use switch_1.
+    /// Number of the data point that switches the outlet: 1, switch_1 in the cloud, on single-outlet plugs.
     /// </summary>
-    public string SwitchCode { get; set; } = "switch_1";
+    public int SwitchDataPoint { get; set; } = 1;
 }

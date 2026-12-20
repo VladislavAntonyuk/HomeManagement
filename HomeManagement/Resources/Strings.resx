@@ -985,7 +985,7 @@
     <value>Negative for before</value>
   </data>
   <data name="WorkflowEdit_Placeholders" xml:space="preserve">
-    <value>Placeholders: {Trigger.Device}, {Trigger.Expected}, {Trigger.Current}, {Trigger.Result.snapshotUrl}, {LastStep.Message}.</value>
+    <value>Placeholders: {Trigger.Device}, {Trigger.Expected}, {Trigger.Current}, {Trigger.Result.snapshotUrl}, {LastStep.Message}, {Step[0].Message} (first step), {Step[0].Message.temperature}.</value>
   </data>
   <data name="WorkflowEdit_PreviewHelp" xml:space="preserve">
     <value>Runs the action once to list the properties you can compare.</value>

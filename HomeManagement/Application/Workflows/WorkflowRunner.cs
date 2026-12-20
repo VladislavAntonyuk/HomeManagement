@@ -39,7 +39,7 @@ public partial class WorkflowRunner(
             ["Workflow.Name"] = workflow.Name
         };
 
-        foreach (var step in steps)
+        foreach (var (index, step) in steps.Index())
         {
             token.ThrowIfCancellationRequested();
 
@@ -54,11 +54,11 @@ public partial class WorkflowRunner(
             {
                 case StepSucceeded succeeded:
                     executedSteps++;
-                    SetLastStep(values, step, true, succeeded.Values);
+                    SetStepPlaceholders(values, index, step, true, succeeded.Values);
                     break;
                 case StepFailed failed:
                     errors.Add(failed.Error);
-                    SetLastStep(values, step, false, failed.Values);
+                    SetStepPlaceholders(values, index, step, false, failed.Values);
                     break;
             }
         }
@@ -73,24 +73,43 @@ public partial class WorkflowRunner(
     }
 
     /// <summary>
-    /// Replaces the {LastStep.*} placeholders, so values of an earlier step never leak into a later one.
+    /// Adds the {Step[index].*} placeholders of the step that ran and replaces the {LastStep.*} ones,
+    /// so values of an earlier step never leak into {LastStep.*} of a later one.
     /// </summary>
-    private static void SetLastStep(Dictionary<string, string?> placeholders, WorkflowStep step, bool isSuccess, IReadOnlyDictionary<string, string?> values)
+    private static void SetStepPlaceholders(Dictionary<string, string?> placeholders, int index, WorkflowStep step, bool isSuccess, IReadOnlyDictionary<string, string?> values)
     {
-        foreach (var key in placeholders.Keys.Where(x => x.StartsWith(LastStepPrefix, StringComparison.Ordinal)).ToList())
+        foreach (var key in placeholders.Keys.Where(x => x.StartsWith(LastStepPrefix, StringComparison.OrdinalIgnoreCase)).ToList())
         {
             placeholders.Remove(key);
         }
 
-        placeholders[LastStepPrefix + "Type"] = step switch
+        Dictionary<string, string?> stepValues = new(StringComparer.OrdinalIgnoreCase)
         {
-            DeviceActionStep => "DeviceAction",
-            DelayStep => "Delay",
-            NotifyStep => "Notify"
+            ["Type"] = step switch
+            {
+                DeviceActionStep => "DeviceAction",
+                DelayStep => "Delay",
+                NotifyStep => "Notify"
+            },
+            ["Success"] = isSuccess.ToString()
         };
-        placeholders[LastStepPrefix + "Success"] = isSuccess.ToString();
         foreach (var (key, value) in values)
         {
+            stepValues[key] = value;
+        }
+
+        // {Step[0].Message} is the whole result of a device action, {Step[0].Message.temperature} one of its properties.
+        if (values.TryGetValue("Message", out var message))
+        {
+            foreach (var property in JsonValueReader.GetProperties(message).Where(x => x.Path.StartsWith("$.", StringComparison.Ordinal)))
+            {
+                stepValues[$"Message.{property.Path[2..]}"] = property.SampleValue;
+            }
+        }
+
+        foreach (var (key, value) in stepValues)
+        {
+            placeholders[$"Step[{index}].{key}"] = value;
             placeholders[LastStepPrefix + key] = value;
         }
     }
@@ -133,7 +152,7 @@ public partial class WorkflowRunner(
     /// <summary>
     /// Replaces every {Key} in one pass, so a value that itself contains {Other.Key}, e.g. device JSON, is not replaced again.
     /// Unknown placeholders stay as they are.
-    /// A JSON value, e.g. {Trigger.Result} or {LastStep.Message} of a device action, becomes "key: value" lines, as the web UI shows it.
+    /// A JSON value, e.g. {Trigger.Result} or {Step[0].Message} of a device action, becomes "key: value" lines, as the web UI shows it.
     /// </summary>
     private static string RenderTemplate(string template, IReadOnlyDictionary<string, string?> placeholders)
         => Placeholder().Replace(template, match => placeholders.TryGetValue(match.Groups[1].Value, out var value) ? DisplayFormatter.FormatJson(value ?? string.Empty) : match.Value);

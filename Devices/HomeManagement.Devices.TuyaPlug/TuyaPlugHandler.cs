@@ -9,16 +9,12 @@ using Microsoft.Extensions.Options;
 namespace HomeManagement.Devices.TuyaPlug;
 
 /// <summary>
-/// A Tuya smart plug controlled through the Tuya cloud: STATUS reads the outlet, ON and OFF switch it.
+/// A Tuya smart plug on the local network: STATUS reads the outlet, ON and OFF switch it.
 /// The status is JSON like the Wi-Fi lamp's, {"status":"on"} or {"status":"off"}.
-/// The device is online while the plug is connected to the Tuya cloud, not while this agent runs.
+/// The plug pushes every change, so STATUS is published as soon as the outlet switches, also with its button.
+/// The device is online while the agent is connected to the plug, not while this agent runs.
 /// </summary>
-public sealed class TuyaPlugHandler(
-    TuyaCloudClient client,
-    DeviceTelemetryPublisher telemetryPublisher,
-    IOptions<TuyaOptions> options,
-    IOptions<TuyaPlugOptions> plugOptions,
-    ILogger<TuyaPlugHandler> logger) : IDeviceHandler
+public sealed class TuyaPlugHandler : IDeviceHandler
 {
     private const string PowerKey = "power";
     private const string OnKey = "power/on";
@@ -27,6 +23,9 @@ public sealed class TuyaPlugHandler(
     private const string On = "on";
     private const string Off = "off";
 
+    // The plug reports the switch within a second.
+    private static readonly TimeSpan ConfirmationTimeout = TimeSpan.FromSeconds(5);
+
     private static readonly IReadOnlyList<DeviceAction> Actions =
     [
         new("ON", CommandType.Post, OnKey),
@@ -34,30 +33,30 @@ public sealed class TuyaPlugHandler(
         new("STATUS", CommandType.Get, PowerKey)
     ];
 
+    private readonly TuyaDevice _device;
+    private readonly DeviceTelemetryPublisher _telemetryPublisher;
+    private readonly ILogger<TuyaPlugHandler> _logger;
+    private readonly string _switchDataPoint;
+    private string? _publishedStatus;
+
+    public TuyaPlugHandler(TuyaDevice device, DeviceTelemetryPublisher telemetryPublisher, IOptions<TuyaPlugOptions> plugOptions, ILogger<TuyaPlugHandler> logger)
+    {
+        _device = device;
+        _telemetryPublisher = telemetryPublisher;
+        _logger = logger;
+        _switchDataPoint = plugOptions.Value.SwitchDataPoint.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        device.OnlineChanged += () => AvailabilityChanged?.Invoke();
+        device.DataPointsChanged += PublishChangedStatus;
+    }
+
     public event Action? AvailabilityChanged;
 
-    // Known after the first read; until then the plug counts as connected, like a device that just came up.
-    public bool IsAvailable
-    {
-        get => Volatile.Read(ref field);
-        private set
-        {
-            if (Volatile.Read(ref field) == value)
-            {
-                return;
-            }
-
-            Volatile.Write(ref field, value);
-            logger.LogInformation("The plug is {State} in the Tuya cloud.", value ? "online" : "offline");
-            AvailabilityChanged?.Invoke();
-        }
-    } = true;
+    public bool IsAvailable => _device.IsOnline;
 
     public IReadOnlyList<DeviceAction> GetActions() => Actions;
 
-    // The plug is reached through the Tuya cloud, so its local address is not known,
-    // and the machine this agent runs on is not the plug.
-    public string? GetAddress() => null;
+    // The machine this agent runs on is not the plug.
+    public string? GetAddress() => _device.Host;
 
     public IReadOnlyDictionary<string, string> GetMetrics() => FrozenDictionary<string, string>.Empty;
 
@@ -65,37 +64,39 @@ public sealed class TuyaPlugHandler(
     {
         // DeviceAgent only sends commands of Post actions.
         var isOn = command == OnKey;
-        await client.SendCommandAsync(options.Value.DeviceId, plugOptions.Value.SwitchCode, JsonValue.Create(isOn), token);
-        logger.LogInformation("Switched the plug {State}.", isOn ? On : Off);
+        if (!await _device.SetAsync(_switchDataPoint, isOn, ConfirmationTimeout, token))
+        {
+            return new CommandResponse(false, $"The plug did not switch {FormatPower(isOn)} within {ConfirmationTimeout.TotalSeconds} seconds.");
+        }
 
-        // The cloud accepted the command, so publish the new state now instead of at the next telemetry interval,
-        // when the plug may not have reported it to the cloud yet.
-        var status = FormatStatus(isOn ? On : Off);
-        await telemetryPublisher.TryPublishAsync(PowerKey, status, token);
-        return new CommandResponse(true, status);
+        _logger.LogInformation("Switched the plug {State}.", FormatPower(isOn));
+        return new CommandResponse(true, FormatStatus(isOn));
     }
 
-    public async Task<string?> ReadAsync(string key, CancellationToken token)
+    public Task<string?> ReadAsync(string key, CancellationToken token)
+        => Task.FromResult(key == PowerKey && _device.IsOnline && IsOn(_device.DataPoints) is { } isOn ? FormatStatus(isOn) : null);
+
+    // Publishes the status as soon as the plug reports a new one, e.g. after its button was pressed.
+    private void PublishChangedStatus()
     {
-        if (key != PowerKey)
+        if (IsOn(_device.DataPoints) is not { } isOn)
         {
-            return null;
+            _logger.LogWarning("The plug has no data point {DataPoint}. It has: {DataPoints}. Set Tuya:SwitchDataPoint to the one that switches the outlet.",
+                _switchDataPoint, string.Join(", ", _device.DataPoints.Keys));
+            return;
         }
 
-        var device = await client.GetDeviceAsync(options.Value.DeviceId, token);
-        IsAvailable = device.Online;
-        if (!device.Online)
+        var status = FormatStatus(isOn);
+        if (Interlocked.Exchange(ref _publishedStatus, status) != status)
         {
-            // The cloud keeps the last state of an offline plug, which may be stale, so the last published one stays.
-            return null;
+            _ = _telemetryPublisher.TryPublishAsync(PowerKey, status);
         }
-
-        var switchCode = plugOptions.Value.SwitchCode;
-        var dataPoint = device.Status?.FirstOrDefault(x => x.Code == switchCode)
-            ?? throw new TuyaException($"The plug has no '{switchCode}' data point. It has: {string.Join(", ", device.Status?.Select(x => x.Code) ?? [])}. Set Tuya:SwitchCode to the one that switches the outlet.");
-
-        return FormatStatus(dataPoint.Value?.GetValueKind() == JsonValueKind.True ? On : Off);
     }
 
-    private static string FormatStatus(string status) => new JsonObject { ["status"] = status }.ToJsonString();
+    private bool? IsOn(IReadOnlyDictionary<string, JsonElement> dataPoints)
+        => dataPoints.TryGetValue(_switchDataPoint, out var value) && value.ValueKind is JsonValueKind.True or JsonValueKind.False ? value.GetBoolean() : null;
+
+    private static string FormatPower(bool isOn) => isOn ? On : Off;
+
+    private static string FormatStatus(bool isOn) => new JsonObject { ["status"] = FormatPower(isOn) }.ToJsonString();
 }

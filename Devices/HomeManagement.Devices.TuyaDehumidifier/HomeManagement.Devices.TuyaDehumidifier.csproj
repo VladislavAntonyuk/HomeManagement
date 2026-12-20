@@ -17,7 +17,7 @@
 		<ProjectReference Include="..\HomeManagement.Devices.Tuya\HomeManagement.Devices.Tuya.csproj" />
 		<ProjectReference Include="..\..\HomeManagement.DeviceSdk\HomeManagement.DeviceSdk.csproj" />
 		<ProjectReference Include="..\..\HomeManagement.ServiceDefaults\HomeManagement.ServiceDefaults.csproj" />
-		<!-- appsettings.Development.json holds the Tuya keys; deploy.ps1 publishes it as appsettings.json. -->
+		<!-- appsettings.Development.json holds the local key of the Tuya device; deploy.ps1 publishes it as appsettings.json. -->
 		<Content Update="appsettings.*.json">
 			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
 			<CopyToPublishDirectory>Never</CopyToPublishDirectory>

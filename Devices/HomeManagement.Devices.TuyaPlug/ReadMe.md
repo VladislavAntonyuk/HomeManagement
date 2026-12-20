@@ -1,7 +1,7 @@
 # HomeManagement.Devices.TuyaPlug
 
 A .NET device agent for a Tuya smart plug, e.g. the MOES 16A Wi-Fi plug with power monitoring.
-It connects to the MQTT broker through `HomeManagement.DeviceSdk` and controls the plug through the Tuya Cloud OpenAPI.
+It connects to the MQTT broker through `HomeManagement.DeviceSdk` and controls the plug on the local network with the Tuya local protocol of [`HomeManagement.Devices.Tuya`](../HomeManagement.Devices.Tuya/ReadMe.md), without the Tuya cloud.
 It has no HTTP endpoints.
 
 | Action | Type | Key | Value |
@@ -10,48 +10,31 @@ It has no HTTP endpoints.
 | OFF | Post | `power/off` | `{"status":"off"}` |
 | STATUS | Get | `power` | `{"status":"on"}` or `{"status":"off"}` |
 
-STATUS is read every `TelemetryIntervalSeconds` (120 by default).
-ON and OFF publish the new status right away.
-Switching the plug with its button or in the Tuya app shows up at the next read.
+The plug pushes every change, so STATUS is published as soon as the outlet switches, also with its button or in the Tuya app.
+It is also published every `TelemetryIntervalSeconds` (120 by default).
+ON and OFF wait for the plug to report the new state, for up to 5 seconds, and fail when it does not.
 
-The device is online while the plug is connected to the Tuya cloud, not while this agent runs.
-Each read also checks that connection, so a plug that loses power shows as offline within one interval, and as online again at the first read after it reconnects.
+The device is online while the agent is connected to the plug, not while this agent runs.
+A plug that loses power shows as offline within 30 seconds, and as online again as soon as it is back.
 While it is offline, STATUS keeps the last value it had.
-
-## Tuya Cloud project
-
-The plug must be added in the Smart Life or Tuya Smart app, not only in Apple Home or Google Home through Matter.
-
-1. Sign in at [platform.tuya.com](https://platform.tuya.com) and open **Cloud > Development > Create Cloud Project**.
-2. Choose the **Smart Home** development method and the data center of the app account, e.g. **Central Europe**.
-   Keep the default API services, which include **IoT Core**.
-3. Open the project, go to **Devices > Link App Account > Add App Account** and scan the QR code in the app (**Me**, then the scan icon).
-   The plug appears in the device list with its **Device ID**.
-4. Copy the **Access ID** and **Access Secret** from the project **Overview**.
-
-The free IoT Core trial has a monthly API call quota and has to be extended on the platform from time to time.
-Every read is one call, so keep `TelemetryIntervalSeconds` high enough for the quota.
 
 ## Settings
 
-Copy `appsettings.json` to `appsettings.Development.json` and add the Tuya keys.
+Copy `appsettings.json` to `appsettings.Development.json` and add the [Tuya settings](../HomeManagement.Devices.Tuya/ReadMe.md#settings) of the plug.
 It is in `.gitignore`, so it is never committed, and `deploy.ps1` deploys it as `appsettings.json`:
 
 ```json
 "Tuya": {
-  "BaseUrl": "https://openapi.tuyaeu.com",
-  "SwitchCode": "switch_1",
-  "AccessId": "<Access ID>",
-  "AccessSecret": "<Access Secret>",
-  "DeviceId": "<Device ID>"
+  "Host": "192.168.50.20",
+  "DeviceId": "<Device ID>",
+  "LocalKey": "<local key>",
+  "Version": "3.5",
+  "SwitchDataPoint": 1
 }
 ```
 
-The settings:
-
-- `Tuya:BaseUrl`: OpenAPI endpoint of the data center, `https://openapi.tuyaeu.com` for Central Europe, `https://openapi-weaz.tuyaeu.com` for Western Europe, `https://openapi.tuyaus.com` for Western America.
-- `Tuya:SwitchCode`: data point that switches the outlet, `switch_1` on single-outlet plugs.
-  When it is wrong, the STATUS error lists the data points the plug has.
+- `Tuya:SwitchDataPoint`: number of the data point that switches the outlet, `1` (`switch_1` in the cloud) on single-outlet plugs.
+  When it is wrong, the agent logs the data points the plug has.
 - `DeviceName`, `DeviceId` and `TelemetryIntervalSeconds`: the device on the broker.
   Run one instance per plug, each with its own `DeviceId`.
 

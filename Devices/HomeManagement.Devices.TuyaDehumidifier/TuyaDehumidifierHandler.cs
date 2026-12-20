@@ -1,38 +1,34 @@
 using System.Collections.Frozen;
 using System.Globalization;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using HomeManagement.DeviceSdk;
 using HomeManagement.Devices.Tuya;
 using HomeManagement.Shared;
-using Microsoft.Extensions.Options;
 
 namespace HomeManagement.Devices.TuyaDehumidifier;
 
 /// <summary>
-/// A Tuya dehumidifier controlled through the Tuya cloud, e.g. the Meaco Arete Two 12L.
+/// A Tuya dehumidifier on the local network, e.g. the Meaco Arete Two 12L.
 /// STATUS reads it as JSON; POWER switches it, HUMIDITY sets the target humidity and MODE sets the mode, each with a parameter.
-/// It uses the thing model API, because the standard instruction set of the dehumidifier category has no mode.
-/// The device is online while the dehumidifier is connected to the Tuya cloud, not while this agent runs.
+/// The dehumidifier pushes every change, so STATUS is published as soon as it changes, also with its buttons.
+/// The device is online while the agent is connected to the dehumidifier, not while this agent runs.
 /// </summary>
-public sealed class TuyaDehumidifierHandler(
-    TuyaCloudClient client,
-    DeviceTelemetryPublisher telemetryPublisher,
-    IOptions<TuyaOptions> options,
-    ILogger<TuyaDehumidifierHandler> logger) : IDeviceHandler
+public sealed class TuyaDehumidifierHandler : IDeviceHandler
 {
     private const string StatusKey = "status";
     private const string PowerKey = "power";
     private const string TargetKey = "target";
     private const string ModeKey = "mode";
 
-    // Data points of the Tuya "cs" (dehumidifier) category.
-    private const string SwitchCode = "switch";
-    private const string TargetCode = "dehumidify_set_value";
-    private const string HumidityCode = "humidity_indoor";
-    private const string FaultCode = "fault";
-    private const string ModeCode = "mode";
+    // Data points of the Arete Two, with the codes of the Tuya "cs" (dehumidifier) category in the cloud.
+    private const string SwitchDataPoint = "1"; // switch
+    private const string TargetDataPoint = "2"; // dehumidify_set_value
+    private const string ModeDataPoint = "4"; // mode
+    private const string HumidityDataPoint = "16"; // humidity_indoor
+    private const string FaultDataPoint = "19"; // fault
 
-    // Range of dehumidify_set_value on the Arete Two.
+    // Range of the target humidity on the Arete Two.
     private const int MinTarget = 35;
     private const int MaxTarget = 70;
     private const int TargetStep = 5;
@@ -43,13 +39,18 @@ public sealed class TuyaDehumidifierHandler(
     private const int DefrostBit = 1;
 
     // Values of the mode data point, with the names of the Smart Life app, which STATUS reports and MODE takes.
+    private const string NightMode = "sleep";
     private static readonly IReadOnlyList<DehumidifierMode> Modes =
     [
         new("manual", "smartHumidity", "Smart humidity"),
         new("laundry", "laundry", "Laundry"),
-        new("sleep", "night", "Night"),
+        new(NightMode, "night", "Night"),
         new("purify", "airPurifier", "Air purifier")
     ];
+
+    // The Wi-Fi module of the dehumidifier accepts every command, whether or not the dehumidifier acts on it,
+    // so a command is applied when the dehumidifier reports the new value, which it does within a second.
+    private static readonly TimeSpan ConfirmationTimeout = TimeSpan.FromSeconds(5);
 
     // Each parameter reads its current value from STATUS, so the controls show what the dehumidifier does.
     private static readonly IReadOnlyList<DeviceAction> Actions =
@@ -66,123 +67,99 @@ public sealed class TuyaDehumidifierHandler(
         new("STATUS", CommandType.Get, StatusKey)
     ];
 
-    private readonly Lock _stateLock = new();
-    private DehumidifierState? _state;
+    private readonly TuyaDevice _device;
+    private readonly DeviceTelemetryPublisher _telemetryPublisher;
+    private readonly ILogger<TuyaDehumidifierHandler> _logger;
+    private string? _publishedStatus;
+
+    public TuyaDehumidifierHandler(TuyaDevice device, DeviceTelemetryPublisher telemetryPublisher, ILogger<TuyaDehumidifierHandler> logger)
+    {
+        _device = device;
+        _telemetryPublisher = telemetryPublisher;
+        _logger = logger;
+        device.OnlineChanged += () => AvailabilityChanged?.Invoke();
+        device.DataPointsChanged += PublishChangedStatus;
+    }
 
     public event Action? AvailabilityChanged;
 
-    // Known after the first read; until then the dehumidifier counts as connected, like a device that just came up.
-    public bool IsAvailable
-    {
-        get => Volatile.Read(ref field);
-        private set
-        {
-            if (Volatile.Read(ref field) == value)
-            {
-                return;
-            }
-
-            Volatile.Write(ref field, value);
-            logger.LogInformation("The dehumidifier is {State} in the Tuya cloud.", value ? "online" : "offline");
-            AvailabilityChanged?.Invoke();
-        }
-    } = true;
+    public bool IsAvailable => _device.IsOnline;
 
     public IReadOnlyList<DeviceAction> GetActions() => Actions;
 
-    // The dehumidifier is reached through the Tuya cloud, so its local address is not known,
-    // and the machine this agent runs on is not the dehumidifier.
-    public string? GetAddress() => null;
+    // The machine this agent runs on is not the dehumidifier.
+    public string? GetAddress() => _device.Host;
 
     public IReadOnlyDictionary<string, string> GetMetrics() => FrozenDictionary<string, string>.Empty;
 
     public async Task<CommandResponse> ExecuteAsync(string command, string? value, CancellationToken token)
     {
-        var (property, propertyValue, update, change) = ParseCommand(command, value!);
-        await client.SetPropertiesAsync(options.Value.DeviceId, new JsonObject { [property] = propertyValue }, token);
-        logger.LogInformation("Set {Property} of the dehumidifier to {Value}.", property, propertyValue);
-        var state = UpdateState(update);
-        if (state is null)
+        var (dataPoint, dataPointValue) = ParseCommand(command, value!);
+        if (await _device.SetAsync(dataPoint, dataPointValue, ConfirmationTimeout, token))
         {
-            // Nothing was read yet, so only the change is known; the next read publishes the whole status.
-            return new CommandResponse(true, new JsonObject { [change.Key] = change.Value }.ToJsonString());
+            _logger.LogInformation("Set data point {DataPoint} of the dehumidifier to {Value}.", dataPoint, dataPointValue);
+            return new CommandResponse(true, ReadState(_device.DataPoints).ToJson());
         }
 
-        // The cloud accepted the command, so publish the new state now instead of at the next telemetry interval,
-        // when the dehumidifier may not have reported it to the cloud yet.
-        var status = state.ToJson();
-        await telemetryPublisher.TryPublishAsync(StatusKey, status, token);
-        return new CommandResponse(true, status);
+        var state = ReadState(_device.DataPoints);
+        _logger.LogWarning("The dehumidifier did not apply data point {DataPoint} {Value}; it is {Power} in mode {Mode}.", dataPoint, dataPointValue, FormatPower(state.IsOn), state.Mode);
+        var seconds = ConfirmationTimeout.TotalSeconds;
+        return new CommandResponse(false, state switch
+        {
+            // In night mode the dehumidifier stays connected but neither acts on commands nor reports, until night mode is turned off on it.
+            { Mode: NightMode } => $"The dehumidifier did not apply the change within {seconds} seconds: in night mode it ignores remote commands. Turn off night mode on the dehumidifier.",
+            { IsOn: false } => $"The dehumidifier did not apply the change within {seconds} seconds: it is off. Turn it on first.",
+            _ => $"The dehumidifier did not apply the change within {seconds} seconds."
+        });
     }
 
-    public async Task<string?> ReadAsync(string key, CancellationToken token)
+    public Task<string?> ReadAsync(string key, CancellationToken token)
+        => Task.FromResult(key == StatusKey && _device.IsOnline && _device.DataPoints.Count > 0 ? ReadState(_device.DataPoints).ToJson() : null);
+
+    // Publishes the status as soon as the dehumidifier reports a change, e.g. of the humidity or after its buttons were pressed.
+    private void PublishChangedStatus()
     {
-        if (key != StatusKey)
+        string status;
+        try
         {
-            return null;
+            status = ReadState(_device.DataPoints).ToJson();
+        }
+        catch (TuyaException e)
+        {
+            _logger.LogWarning("{Reason}", e.Message);
+            return;
         }
 
-        var device = await client.GetDeviceAsync(options.Value.DeviceId, token);
-        IsAvailable = device.Online;
-        if (!device.Online)
+        if (Interlocked.Exchange(ref _publishedStatus, status) != status)
         {
-            // The cloud keeps the last state of an offline device, which may be stale, so the last published one stays.
-            return null;
+            _ = _telemetryPublisher.TryPublishAsync(StatusKey, status);
         }
-
-        // The device only says whether it is connected; its properties include the mode, which the standard status leaves out.
-        var dataPoints = await client.GetPropertiesAsync(options.Value.DeviceId, token);
-        DehumidifierState state = new(
-            Read<bool>(dataPoints, SwitchCode),
-            Read<string>(dataPoints, ModeCode),
-            Read<int>(dataPoints, HumidityCode),
-            Read<int>(dataPoints, TargetCode),
-            Read<int>(dataPoints, FaultCode));
-
-        lock (_stateLock)
-        {
-            _state = state;
-        }
-
-        return state.ToJson();
     }
+
+    private static DehumidifierState ReadState(IReadOnlyDictionary<string, JsonElement> dataPoints) => new(
+        Read(dataPoints, SwitchDataPoint).GetBoolean(),
+        Read(dataPoints, ModeDataPoint).GetString()!,
+        Read(dataPoints, HumidityDataPoint).GetInt32(),
+        Read(dataPoints, TargetDataPoint).GetInt32(),
+        Read(dataPoints, FaultDataPoint).GetInt32());
 
     // DeviceAgent only sends commands of Post actions, with a value it checked against the parameter, so both are valid.
-    private static (string Property, JsonNode Value, Func<DehumidifierState, DehumidifierState> Update, KeyValuePair<string, JsonNode?> Change) ParseCommand(string command, string value)
+    private static (string DataPoint, JsonNode Value) ParseCommand(string command, string value) => command switch
     {
-        switch (command)
-        {
-            case TargetKey:
-                var target = int.Parse(value, CultureInfo.InvariantCulture);
-                return (TargetCode, target, x => x with { TargetHumidity = target }, new("targetHumidity", target));
-            case ModeKey:
-                var mode = Modes.First(x => x.Name == value).Value;
-                return (ModeCode, mode, x => x with { Mode = mode }, new("mode", value));
-            default:
-                var isOn = value == ToggleParameter.On;
-                return (SwitchCode, isOn, x => x with { IsOn = isOn }, new("status", FormatPower(isOn)));
-        }
-    }
+        TargetKey => (TargetDataPoint, int.Parse(value, CultureInfo.InvariantCulture)),
+        ModeKey => (ModeDataPoint, Modes.First(x => x.Name == value).Value),
+        _ => (SwitchDataPoint, value == ToggleParameter.On)
+    };
 
     private static string FormatPower(bool isOn) => isOn ? "on" : "off";
 
-    // A value the list does not know, e.g. of another model, is shown as the cloud has it.
+    // A value the list does not know, e.g. of another model, is shown as the dehumidifier reports it.
     private static string FormatMode(string mode) => Modes.FirstOrDefault(x => x.Value == mode)?.Name ?? mode;
 
-    private DehumidifierState? UpdateState(Func<DehumidifierState, DehumidifierState> update)
-    {
-        lock (_stateLock)
-        {
-            return _state = _state is null ? null : update(_state);
-        }
-    }
-
-    private static T Read<T>(IReadOnlyList<TuyaDataPoint> dataPoints, string code)
-    {
-        var value = dataPoints.FirstOrDefault(x => x.Code == code)?.Value
-            ?? throw new TuyaException($"The dehumidifier has no '{code}' data point. It has: {string.Join(", ", dataPoints.Select(x => x.Code))}.");
-        return value.GetValue<T>();
-    }
+    private static JsonElement Read(IReadOnlyDictionary<string, JsonElement> dataPoints, string dataPoint)
+        => dataPoints.TryGetValue(dataPoint, out var value)
+            ? value
+            : throw new TuyaException($"The dehumidifier has no data point {dataPoint}. It has: {string.Join(", ", dataPoints.Keys.Order(StringComparer.Ordinal))}.");
 
     /// <param name="Value">Value of the mode data point.</param>
     /// <param name="Name">Name in STATUS and the value of MODE.</param>
@@ -194,17 +171,27 @@ public sealed class TuyaDehumidifierHandler(
         /// <summary>
         /// E.g. {"status":"on","mode":"smartHumidity","humidity":72,"targetHumidity":55,"tankFull":false,"defrosting":false,"faults":""}.
         /// faults lists the other fault codes, e.g. "E1, L2", and is empty when there are none.
+        /// humidity is left out in night mode, when the dehumidifier does not report it: its Wi-Fi module then has the 50 it starts with.
         /// </summary>
-        public string ToJson() => new JsonObject
+        public string ToJson()
         {
-            ["status"] = FormatPower(IsOn),
-            ["mode"] = FormatMode(Mode),
-            ["humidity"] = Humidity,
-            ["targetHumidity"] = TargetHumidity,
-            ["tankFull"] = HasFault(TankFullBit),
-            ["defrosting"] = HasFault(DefrostBit),
-            ["faults"] = string.Join(", ", FaultLabels.Where((_, bit) => bit is not TankFullBit and not DefrostBit && HasFault(bit)))
-        }.ToJsonString();
+            JsonObject json = new()
+            {
+                ["status"] = FormatPower(IsOn),
+                ["mode"] = FormatMode(Mode)
+            };
+
+            if (Mode != NightMode)
+            {
+                json["humidity"] = Humidity;
+            }
+
+            json["targetHumidity"] = TargetHumidity;
+            json["tankFull"] = HasFault(TankFullBit);
+            json["defrosting"] = HasFault(DefrostBit);
+            json["faults"] = string.Join(", ", FaultLabels.Where((_, bit) => bit is not TankFullBit and not DefrostBit && HasFault(bit)));
+            return json.ToJsonString();
+        }
 
         private bool HasFault(int bit) => (Faults & (1 << bit)) != 0;
     }

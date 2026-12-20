@@ -10,10 +10,10 @@ builder.AddServiceDefaults();
 
 builder.Services.AddSystemd();
 
-builder.Services.AddTuyaCloud(builder.Configuration);
+builder.Services.AddTuyaDevice(builder.Configuration);
 builder.Services.AddOptions<TuyaPlugOptions>()
     .Bind(builder.Configuration.GetSection(TuyaOptions.SectionName))
-    .Validate(x => !string.IsNullOrWhiteSpace(x.SwitchCode), "Tuya:SwitchCode is required.")
+    .Validate(x => x.SwitchDataPoint > 0, "Tuya:SwitchDataPoint must be the number of a data point.")
     .ValidateOnStart();
 
 builder.Services.AddSilverback()

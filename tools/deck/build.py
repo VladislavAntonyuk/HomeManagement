@@ -602,79 +602,73 @@ code(s, rx, Y0 + 4.1, hw2, 2.75, """
 </PropertyGroup>""", "xml", 18, header="One line per project: HomeManagement.csproj", name="Async csproj")
 
 s = new_slide(CONTENT, "Runtime Async - measured", notes="")
-code(s, X0, Y0, 10.0, 6.85, """
+code(s, X0, Y0, 9.6, 6.85, """
 [MemoryDiagnoser, Config(typeof(RuntimeAsyncConfig))]
 public class AsyncBenchmarks
 {
-    // 3 nested awaits wait for a reply, like the hub waits for a device
-    [Benchmark] public Task Suspending()
+    // the result is already there: no method suspends
+    [Benchmark] public Task<int> Completed_1() => CompletedAsync(1);
+    [Benchmark] public Task<int> Completed_20() => CompletedAsync(20);
+    // the bottom method waits for a reply, like the hub waits for a device
+    [Benchmark] public Task<int> Reply_1() => Reply(1);
+    [Benchmark] public Task<int> Reply_20() => Reply(20);
+    // the bottom method yields to the thread pool
+    [Benchmark] public Task<int> ThreadPool_1() => YieldAsync(1);
+    [Benchmark] public Task<int> ThreadPool_20() => YieldAsync(20);
+    static Task<int> Reply(int depth)
     {
-        var reply = new TaskCompletionSource();
-        var call = OuterAsync(reply.Task);  // all three methods suspend here
-        reply.SetResult();                  // the reply arrives, they resume
+        var reply = new TaskCompletionSource<int>();
+        var call = ReplyAsync(reply.Task, depth);  // the whole chain suspends
+        reply.SetResult(42);                       // the reply arrives
         return call;
     }
-    // the same chain when the result is already there
-    [Benchmark] public Task Completed() => OuterCompletedAsync();
-    static async Task OuterAsync(Task reply) => await MiddleAsync(reply);
-    static async Task MiddleAsync(Task reply) => await InnerAsync(reply);
-    static async Task InnerAsync(Task reply) => await reply;
-    static async Task<int> OuterCompletedAsync() => await MiddleCompletedAsync() + 1;
-    static async Task<int> MiddleCompletedAsync() => await InnerCompletedAsync() + 1;
-    static async Task<int> InnerCompletedAsync() => await Task.FromResult(1);
-}
-// .NET 10, then the same code on .NET 11 built twice
-class RuntimeAsyncConfig : ManualConfig
-{
-    public RuntimeAsyncConfig()
+    // 42 is not a cached task, so every Task<int> is a real allocation
+    static async Task<int> CompletedAsync(int depth) =>
+        depth == 0 ? 42 : await CompletedAsync(depth - 1);
+    static async Task<int> ReplyAsync(Task<int> reply, int depth) =>
+        depth == 0 ? await reply : await ReplyAsync(reply, depth - 1);
+    static async Task<int> YieldAsync(int depth)
     {
-        AddJob(Job.Default.WithRuntime(CoreRuntime.Core10_0).WithId(".NET 10").AsBaseline());
-        AddJob(Job.Default.WithRuntime(CoreRuntime.Core11_0).WithId(".NET 11 compiler async"));
-        AddJob(Job.Default.WithRuntime(CoreRuntime.Core11_0).WithId(".NET 11 runtime async")
-            .WithArguments([new MsBuildArgument("/p:Features=runtime-async=on")]));
+        if (depth == 0) { await Task.Yield(); return 42; }
+        return await YieldAsync(depth - 1);
     }
-}""", "cs", 11.5, header="BenchmarkDotNet: AsyncBenchmarks.cs", name="Bench code")
-rx = X0 + 10.3; rw = XR - rx
-rows = [("Method", "Job", "Mean", "Allocated"),
-        ("Suspending", ".NET 10", "135.0 ns", "376 B"),
-        ("Suspending", ".NET 11 compiler async", "125.8 ns", "376 B"),
-        ("Suspending", ".NET 11 runtime async", "84.5 ns", "376 B"),
-        ("Completed", ".NET 10", "13.0 ns", "0 B"),
-        ("Completed", ".NET 11 compiler async", "12.5 ns", "0 B"),
-        ("Completed", ".NET 11 runtime async", "5.6 ns", "0 B")]
-tbl = s.shapes.add_table(len(rows), 4, Inches(rx), Inches(Y0), Inches(rw), Inches(0.55 * len(rows))).table
-for ci, wv in enumerate((1.4, 2.65, 1.3, rw - 5.35)): tbl.columns[ci].width = Inches(wv)
+}
+// config: .NET 10, then .NET 11 twice: plain and runtime-async=on""", "cs", 11.5, header="BenchmarkDotNet: AsyncBenchmarks.cs", name="Bench code")
+rx = X0 + 9.9; rw = XR - rx
+rows = [("Scenario, depth", ".NET 10", ".NET 11", ".NET 11 runtime async"),
+        ("Completed 1", "25.6 ns\n144 B", "20.8 ns\n144 B", "6.7 ns\n0 B"),
+        ("Completed 20", "222 ns\n1512 B", "210 ns\n1512 B", "53 ns\n0 B"),
+        ("Reply 1", "139 ns\n280 B", "129 ns\n280 B", "81 ns\n352 B"),
+        ("Reply 20", "1789 ns\n2256 B", "1209 ns\n2256 B", "371 ns\n1568 B"),
+        ("Thread pool 1", "663 ns\n205 B", "473 ns\n207 B", "341 ns\n184 B"),
+        ("Thread pool 20", "1916 ns\n2128 B", "1660 ns\n2070 B", "735 ns\n1400 B")]
+rh = [0.55] + [0.64] * 6
+tbl = s.shapes.add_table(len(rows), 4, Inches(rx), Inches(Y0), Inches(rw), Inches(sum(rh))).table
+for ci, wv in enumerate((2.0, 1.4, 1.4, rw - 4.8)): tbl.columns[ci].width = Inches(wv)
 for ri, row in enumerate(rows):
-    tbl.rows[ri].height = Inches(0.55)
+    tbl.rows[ri].height = Inches(rh[ri])
     for ci, val in enumerate(row):
         cell = tbl.cell(ri, ci); cell.fill.solid()
-        runtime = ri in (3, 6)
+        runtime = ri > 0 and ci == 3
         cell.fill.fore_color.rgb = rgb(PURPLE if ri == 0 else (LAV if runtime else LAV2))
-        cell.margin_left = Inches(0.12); cell.vertical_anchor = MSO_ANCHOR.MIDDLE
-        p = cell.text_frame.paragraphs[0]; p.text = ""
-        r = p.add_run(); r.text = val
-        set_run(r, 14, WHITE if ri == 0 else (PURPLE if runtime and ci >= 2 else DARK), False, HEAD if ri == 0 or (runtime and ci >= 2) else None)
+        cell.margin_left = Inches(0.12); cell.margin_top = cell.margin_bottom = Inches(0.03); cell.vertical_anchor = MSO_ANCHOR.MIDDLE
+        tf = cell.text_frame; tf.paragraphs[0].text = ""
+        for li, line in enumerate(val.split("\n")):
+            p = tf.paragraphs[0] if li == 0 else tf.add_paragraph()
+            r = p.add_run(); r.text = line
+            if ri == 0: set_run(r, 13, WHITE, False, HEAD)
+            elif li == 1: set_run(r, 11, PURPLE if runtime else GREY, False, None)
+            else: set_run(r, 13, PURPLE if runtime else DARK, False, HEAD if runtime or ci == 0 else None)
+cy = Y0 + sum(rh) + 0.3
 cw3 = (rw - 0.4) / 3
-for k, (big, small) in enumerate([("1.6x", "faster than .NET 10 when it suspends"), ("2.3x", "faster than .NET 10 when already done"), ("56 B", "per waiting method, not 104 B, + 128 B once")]):
+for k, (big, small) in enumerate([("4x", "faster on 20 ready awaits, and 0 B instead of 1512 B"),
+                                  ("4.8x", "faster when 20 methods wait for a reply, 30% less memory"),
+                                  ("+72 B", "when only one method waits: frames pay off in deep chains")]):
     xx = rx + k * (cw3 + 0.2)
-    rect(s, xx, Y0 + 4.0, cw3, 1.6, LAV2, name=f"Gain {k}")
-    tb(s, xx, Y0 + 4.05, cw3, 0.8, big, 36, PURPLE, font=HEAD, align=PP_ALIGN.CENTER)
-    tb(s, xx + 0.12, Y0 + 4.85, cw3 - 0.24, 0.7, small, 13, DARK, align=PP_ALIGN.CENTER)
-# memory by chain depth: the two lines cross at three methods
-depth = [("Waiting methods", "1", "3", "6"), ("Compiler async", "191 B", "376 B", "688 B"), ("Runtime async", "272 B", "384 B", "552 B")]
-dt = s.shapes.add_table(3, 4, Inches(rx), Inches(Y0 + 5.75), Inches(rw), Inches(0.36 * 3)).table
-for ci, wv in enumerate((2.35, (rw - 2.35) / 3, (rw - 2.35) / 3, (rw - 2.35) / 3)): dt.columns[ci].width = Inches(wv)
-for ri, row in enumerate(depth):
-    dt.rows[ri].height = Inches(0.36)
-    for ci, val in enumerate(row):
-        cell = dt.cell(ri, ci); cell.fill.solid()
-        cell.fill.fore_color.rgb = rgb(PURPLE if ri == 0 else (LAV if ri == 2 else LAV2))
-        cell.margin_left = Inches(0.12); cell.margin_top = cell.margin_bottom = Inches(0.02); cell.vertical_anchor = MSO_ANCHOR.MIDDLE
-        p = cell.text_frame.paragraphs[0]; p.text = ""
-        r = p.add_run(); r.text = val
-        set_run(r, 12, WHITE if ri == 0 else (PURPLE if ri == 2 and ci > 0 else DARK), False, HEAD if ri == 0 or (ri == 2 and ci > 0) else None)
-tb(s, X0 + 10.3, Y0 + 6.9, XR - X0 - 11.5, 0.4, "BenchmarkDotNet 0.16, .NET 10.0.16 / 11.0.1, 3 launches. Depth: recursive chain.", 10, GREY)
-
+    rect(s, xx, cy, cw3, 1.75, LAV2, name=f"Gain {k}")
+    tb(s, xx, cy + 0.05, cw3, 0.8, big, 36, PURPLE, font=HEAD, align=PP_ALIGN.CENTER)
+    tb(s, xx + 0.12, cy + 0.85, cw3 - 0.24, 0.85, small, 13, DARK, align=PP_ALIGN.CENTER)
+tb(s, rx, Y0 + 6.5, rw, 0.35, "BenchmarkDotNet 0.16, .NET 10.0.16 / 11.0.1, Windows x64. Depth: recursive chain.", 10, GREY)
 s = new_slide(CONTENT, "Process API - hub and camera agent", notes="")
 code(s, X0, Y0, hw2, 5.45, """
 var process = new Process

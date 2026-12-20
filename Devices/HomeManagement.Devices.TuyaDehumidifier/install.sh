@@ -13,7 +13,7 @@ if [ ! -x "$dotnet_path" ]; then
     dotnet_path="$(command -v dotnet)"
 fi
 
-# The Tuya Access Secret is readable only by the service user.
+# The local key of the Tuya device is readable only by the service user.
 chmod 600 "$staging/appsettings.json"
 
 sudo tee "/etc/systemd/system/$service.service" > /dev/null <<EOF

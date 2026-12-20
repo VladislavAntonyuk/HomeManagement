@@ -13,7 +13,7 @@ function Invoke-Checked([scriptblock] $command) {
     }
 }
 
-# appsettings.Development.json holds the settings of the deployed device, including the Tuya keys, and is not committed.
+# appsettings.Development.json holds the settings of the deployed device, including the local key of the Tuya device, and is not committed.
 $settings = Join-Path $PSScriptRoot 'appsettings.Development.json'
 if (-not (Test-Path $settings)) {
     throw "Settings file '$settings' not found. See ReadMe.md."

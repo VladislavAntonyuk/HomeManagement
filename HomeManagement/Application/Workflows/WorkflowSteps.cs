@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore;
 namespace HomeManagement.Application.Workflows;
 
 /// <summary>
-/// The step ran. <paramref name="Values"/> become the {LastStep.*} placeholders of the next steps.
+/// The step ran. <paramref name="Values"/> become the {Step[index].*} and {LastStep.*} placeholders of the next steps.
 /// </summary>
 public sealed record class StepSucceeded(IReadOnlyDictionary<string, string?> Values);
 

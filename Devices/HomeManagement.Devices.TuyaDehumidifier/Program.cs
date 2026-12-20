@@ -10,7 +10,7 @@ builder.AddServiceDefaults();
 
 builder.Services.AddSystemd();
 
-builder.Services.AddTuyaCloud(builder.Configuration);
+builder.Services.AddTuyaDevice(builder.Configuration);
 
 builder.Services.AddSilverback()
     .WithConnectionToMessageBroker(options => options.AddMqtt().ConnectAfterStartup().RetryOnConnectionFailure());

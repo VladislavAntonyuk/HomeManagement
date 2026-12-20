@@ -17,6 +17,19 @@ Check the output, then copy it over the deck in the repository root.
 .\tools\deck\export.ps1 -Deck "$env:TEMP\deck.pptx" -OutDir "$env:TEMP\deck-png" -Slides 4,11,24
 ```
 
+## English version
+
+`.NET Conf 2026 - Ukraine (EN).pptx` is the same deck with English speaker notes.
+`translate_notes.py` makes it from the Ukrainian deck, with the notes from `notes_en.py`, keyed by slide title:
+
+```powershell
+python tools/deck/translate_notes.py ".NET Conf 2026 - Ukraine.pptx" ".NET Conf 2026 - Ukraine (EN).pptx"
+```
+
+Only notes with Cyrillic text are replaced; the slides are not touched.
+If a Ukrainian note has no English entry, the script names the slide and writes nothing.
+When you change a note in the Ukrainian deck or in `notes.py`, change its entry in `notes_en.py` too.
+
 ## What is kept from the input deck
 
 - Slides after the maps of topics 05, 06 and 07 (`HAND_MADE_AFTER`) are kept as they are, with their notes.

@@ -985,7 +985,7 @@
     <value>Від’ємний означає раніше</value>
   </data>
   <data name="WorkflowEdit_Placeholders" xml:space="preserve">
-    <value>Підстановки: {Trigger.Device}, {Trigger.Expected}, {Trigger.Current}, {Trigger.Result.snapshotUrl}, {LastStep.Message}.</value>
+    <value>Підстановки: {Trigger.Device}, {Trigger.Expected}, {Trigger.Current}, {Trigger.Result.snapshotUrl}, {LastStep.Message}, {Step[0].Message} (перший крок), {Step[0].Message.temperature}.</value>
   </data>
   <data name="WorkflowEdit_PreviewHelp" xml:space="preserve">
     <value>Один раз виконує дію, щоб показати властивості, які можна порівнювати.</value>

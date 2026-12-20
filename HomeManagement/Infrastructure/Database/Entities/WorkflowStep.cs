@@ -39,7 +39,7 @@ public sealed class DelayStep : WorkflowStep
 }
 
 /// <summary>
-/// Sends a notification. The template can use the {Trigger.*} and {LastStep.*} placeholders.
+/// Sends a notification. The template can use the {Trigger.*}, {Step[index].*} and {LastStep.*} placeholders.
 /// </summary>
 public sealed class NotifyStep : WorkflowStep
 {
