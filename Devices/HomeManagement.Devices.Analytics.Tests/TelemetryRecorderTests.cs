@@ -1,6 +1,7 @@
 using HomeManagement.DeviceSdk;
 using HomeManagement.Devices.Analytics.Data;
 using HomeManagement.Devices.Analytics.Recording;
+using HomeManagement.Shared;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -16,6 +17,7 @@ public sealed class TelemetryRecorderTests : IAsyncLifetime
     // The database lives as long as this connection is open.
     private readonly SqliteConnection _connection = new("Data Source=:memory:");
     private IDbContextFactory<AnalyticsDbContext> _factory = null!;
+    private readonly FakeTimeProvider _time = new(Now);
     private TelemetryRecorder _recorder = null!;
 
     public async ValueTask InitializeAsync()
@@ -31,7 +33,7 @@ public sealed class TelemetryRecorderTests : IAsyncLifetime
             _factory,
             Options.Create(new AnalyticsOptions()),
             Options.Create(new DeviceAgentOptions { DeviceId = "analytics-module" }),
-            new FakeTimeProvider(Now),
+            _time,
             NullLogger<TelemetryRecorder>.Instance);
     }
 
@@ -67,6 +69,79 @@ public sealed class TelemetryRecorderTests : IAsyncLifetime
 
         await using var dbContext = await _factory.CreateDbContextAsync(TestContext.Current.CancellationToken);
         Assert.Equal(["off", "on"], await dbContext.StateChanges.OrderBy(x => x.AtUtc).Select(x => x.Value).ToListAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task RecordTwin_Cleared_ForgetsTheDevice()
+    {
+        // The hub deletes a device by clearing its retained twin; its last status was offline.
+        _recorder.RecordTwin("old-sensor", new DeviceTwin { Name = "Temperature And Humidity" });
+        _recorder.RecordTwin("lamp", new DeviceTwin { Name = "Lamp" });
+        _recorder.RecordStatus("old-sensor", false);
+        _recorder.RecordStatus("lamp", false);
+        await _recorder.FlushAsync(TestContext.Current.CancellationToken);
+
+        _recorder.RecordTwin("old-sensor", null);
+        await _recorder.FlushAsync(TestContext.Current.CancellationToken);
+
+        await AssertOnlyLampIsKnownAsync();
+    }
+
+    [Fact]
+    public async Task ForgetMissingDevices_NoTwinSinceTheStart_ForgetsTheDevice()
+    {
+        // Left in the database by a device that was deleted while the module was not running.
+        await using (var dbContext = await _factory.CreateDbContextAsync(TestContext.Current.CancellationToken))
+        {
+            dbContext.KnownDevices.Add(new KnownDevice { DeviceId = "old-sensor", Name = "Temperature And Humidity", Actions = "[]", UpdatedUtc = Now.AddDays(-9) });
+            dbContext.PresenceChanges.Add(new PresenceChange { DeviceId = "old-sensor", IsOnline = false, AtUtc = Now.AddDays(-9) });
+            await dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        // Without a single twin the module is not connected, so nothing is known to be missing.
+        await _recorder.ForgetMissingDevicesAsync(TestContext.Current.CancellationToken);
+        await using (var dbContext = await _factory.CreateDbContextAsync(TestContext.Current.CancellationToken))
+        {
+            Assert.Equal(1, await dbContext.KnownDevices.CountAsync(TestContext.Current.CancellationToken));
+        }
+
+        _recorder.RecordTwin("lamp", new DeviceTwin { Name = "Lamp" });
+        _recorder.RecordStatus("lamp", false);
+        // The other retained twins may still be on their way.
+        await _recorder.ForgetMissingDevicesAsync(TestContext.Current.CancellationToken);
+        _time.Advance(TimeSpan.FromMinutes(1));
+        await _recorder.ForgetMissingDevicesAsync(TestContext.Current.CancellationToken);
+        await _recorder.FlushAsync(TestContext.Current.CancellationToken);
+
+        await AssertOnlyLampIsKnownAsync();
+    }
+
+    [Fact]
+    public async Task WaitForTwins_RightAfterTheStart_ForgetsDeletedDevicesFirst()
+    {
+        await using (var dbContext = await _factory.CreateDbContextAsync(TestContext.Current.CancellationToken))
+        {
+            dbContext.KnownDevices.Add(new KnownDevice { DeviceId = "old-sensor", Name = "Temperature And Humidity", Actions = "[]", UpdatedUtc = Now.AddDays(-9) });
+            await dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        _recorder.RecordTwin("lamp", new DeviceTwin { Name = "Lamp" });
+        _recorder.RecordStatus("lamp", false);
+        var waiting = _recorder.WaitForTwinsAsync(TestContext.Current.CancellationToken);
+        Assert.False(waiting.IsCompleted);
+
+        _time.Advance(TimeSpan.FromSeconds(10));
+        await waiting;
+        await _recorder.FlushAsync(TestContext.Current.CancellationToken);
+
+        await AssertOnlyLampIsKnownAsync();
+    }
+
+    private async Task AssertOnlyLampIsKnownAsync()
+    {
+        await using var dbContext = await _factory.CreateDbContextAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(["lamp"], await dbContext.KnownDevices.Select(x => x.DeviceId).ToListAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(["lamp"], await dbContext.PresenceChanges.Select(x => x.DeviceId).ToListAsync(TestContext.Current.CancellationToken));
     }
 
     private sealed class TestDbContextFactory(DbContextOptions<AnalyticsDbContext> options) : IDbContextFactory<AnalyticsDbContext>

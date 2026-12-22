@@ -54,6 +54,9 @@ public sealed class ReportService(
         await _generating.WaitAsync(token);
         try
         {
+            // Right after a start, deleted devices are still in the database.
+            await recorder.WaitForTwinsAsync(token);
+
             // The latest readings are still in memory.
             await recorder.FlushAsync(token);
 
@@ -68,7 +71,7 @@ public sealed class ReportService(
             var analysis = await aiWriter.WriteAsync(
                 facts.From,
                 facts.To,
-                keyFacts.Lines.Count > 0 ? keyFacts : new KeyFacts(FactsText.All(facts), false, false, false, false),
+                keyFacts.Lines.Count > 0 ? keyFacts : new KeyFacts(FactsText.All(facts), false, false, [], [], false),
                 token);
             LastAiResult = analysis.Text is not null ? "ok" : analysis.Error;
             // The report is only what the model writes; without it there is none, and the scheduler tries again later.

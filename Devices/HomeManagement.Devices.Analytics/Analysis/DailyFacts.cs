@@ -58,9 +58,13 @@ public sealed record SeriesFacts(
 public sealed record SeriesForecast(double Average, double Min, double Max);
 
 /// <summary>
-/// An hour whose average was far from the same hour of the earlier periods.
+/// A peak or a drop far from the ones in the same hour of the earlier periods.
 /// </summary>
-public sealed record Deviation(TimeOnly Hour, double Value, double Expected);
+/// <param name="Time">Local time of the value, to 5 minutes.</param>
+/// <param name="Value">The highest or lowest single reading, not an average.</param>
+/// <param name="Expected">The usual highest or lowest reading of that hour.</param>
+/// <param name="IsHigh">A peak; otherwise a drop.</param>
+public sealed record Deviation(TimeOnly Time, double Value, double Expected, bool IsHigh);
 
 /// <summary>
 /// A text state that changed during the 24 hours, e.g. a lamp, with how long it had each value.
@@ -89,9 +93,20 @@ public sealed record EventValueCount(string Property, string Value, int Count);
 /// <summary>
 /// A device that was offline for a part of the day.
 /// </summary>
-public sealed record PresenceFacts(string Device, TimeSpan Offline, int Outages, bool OfflineAtEnd);
+public sealed record PresenceFacts(string Device, TimeSpan Offline, int Outages, bool OfflineAtEnd)
+{
+    public bool IsWholeTime => Offline >= DailyAnalyzer.Period - TimeSpan.FromMinutes(1);
+}
 
 /// <summary>
 /// The lines the language model writes the report from, and which kinds of them there are, so its instructions ask only for what is there.
 /// </summary>
-public sealed record KeyFacts(IReadOnlyList<string> Lines, bool HasUnusual, bool HasTemperature, bool HasEnergy, bool HasOffline);
+/// <param name="VoltageDevices">The devices with a voltage line.</param>
+/// <param name="EnergyReadings">The readings with an energy line, with their devices, e.g. Bluetti DC input power.</param>
+public sealed record KeyFacts(
+    IReadOnlyList<string> Lines,
+    bool HasUnusual,
+    bool HasTemperature,
+    IReadOnlyList<string> VoltageDevices,
+    IReadOnlyList<string> EnergyReadings,
+    bool HasOffline);

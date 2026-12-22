@@ -70,7 +70,8 @@ builder.Services.AddSingleton<DailyAnalyzer>();
 builder.Services.AddSingleton<HistoryReader>();
 builder.Services.AddSingleton<AiReportWriter>();
 builder.Services.AddSingleton<ReportService>();
-builder.Services.AddHostedService<ReportScheduler>();
+builder.Services.AddSingleton<ReportScheduler>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<ReportScheduler>());
 
 builder.Services.AddSilverback()
     .WithConnectionToMessageBroker(options => options.AddMqtt().ConnectAfterStartup().RetryOnConnectionFailure())

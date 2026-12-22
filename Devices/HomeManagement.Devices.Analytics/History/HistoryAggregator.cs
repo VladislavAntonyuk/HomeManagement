@@ -13,8 +13,8 @@ public static class HistoryAggregator
     /// Merges the buckets into points of <paramref name="resolution"/>, aligned to the local time of <paramref name="zone"/>,
     /// so an hour point starts at a full hour; buckets without readings are skipped.
     /// </summary>
-    /// <returns>The points, oldest first, and the average, minimum and maximum of all of them; null when there are no readings.</returns>
-    public static (double Average, double Min, double Max, IReadOnlyList<HistoryPoint> Points)? Aggregate(
+    /// <returns>The points, oldest first, and the average, minimum and maximum of all of them, with the time of the last two to 5 minutes; null when there are no readings.</returns>
+    public static (double Average, double Min, DateTimeOffset MinAtUtc, double Max, DateTimeOffset MaxAtUtc, IReadOnlyList<HistoryPoint> Points)? Aggregate(
         IEnumerable<NumericBucket> buckets,
         DateTimeOffset fromUtc,
         TimeSpan resolution,
@@ -23,31 +23,39 @@ public static class HistoryAggregator
         List<HistoryPoint> points = [];
         double sum = 0;
         var count = 0;
-        var min = double.PositiveInfinity;
-        var max = double.NegativeInfinity;
+        var withReadings = buckets.Where(x => x.Count > 0).ToList();
+        if (withReadings.Count == 0)
+        {
+            return null;
+        }
 
-        foreach (var period in buckets.Where(x => x.Count > 0).GroupBy(x => PeriodStart(x.StartUtc, resolution, zone)).OrderBy(x => x.Key))
+        foreach (var period in withReadings.GroupBy(x => PeriodStart(x.StartUtc, resolution, zone)).OrderBy(x => x.Key))
         {
             var periodSum = period.Sum(x => x.Sum);
             var periodCount = period.Sum(x => x.Count);
-            var periodMin = period.Min(x => x.Min);
-            var periodMax = period.Max(x => x.Max);
             // The first period may start before the range; its point starts at the range.
             var start = new DateTimeOffset(period.Key, TimeSpan.Zero);
             points.Add(new HistoryPoint(
                 start < fromUtc ? fromUtc.ToUniversalTime() : start,
                 Round(periodSum / periodCount),
-                Round(periodMin),
-                Round(periodMax),
+                Round(period.Min(x => x.Min)),
+                Round(period.Max(x => x.Max)),
                 periodCount));
 
             sum += periodSum;
             count += periodCount;
-            min = Math.Min(min, periodMin);
-            max = Math.Max(max, periodMax);
         }
 
-        return count == 0 ? null : (Round(sum / count), Round(min), Round(max), points);
+        var min = withReadings.MinBy(x => x.Min)!;
+        var max = withReadings.MaxBy(x => x.Max)!;
+        return (Round(sum / count), Round(min.Min), StartOf(min), Round(max.Max), StartOf(max), points);
+
+        // A bucket that starts before the range counts from the start of the range, like its point.
+        DateTimeOffset StartOf(NumericBucket bucket)
+        {
+            var start = new DateTimeOffset(bucket.StartUtc, TimeSpan.Zero);
+            return start < fromUtc ? fromUtc.ToUniversalTime() : start;
+        }
     }
 
     /// <summary>

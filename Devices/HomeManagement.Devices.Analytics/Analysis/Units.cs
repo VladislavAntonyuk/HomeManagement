@@ -9,6 +9,7 @@ public static class Units
     public const string Celsius = "°C";
     public const string Percent = "%";
     public const string Watt = "W";
+    public const string Volt = "V";
 
     // The first match wins: batteryPercent is a percentage, not a battery voltage.
     private static readonly (string Name, string Unit)[] ByName =
@@ -18,7 +19,7 @@ public static class Units
         ("percent", Percent),
         ("battery", Percent),
         ("power", Watt),
-        ("voltage", "V"),
+        ("voltage", Volt),
         ("current", "A")
     ];
 

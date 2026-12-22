@@ -8,8 +8,9 @@ The module never sends anything anywhere: it only offers values, and workflows d
 | Action | Type | Key | Value |
 | --- | --- | --- | --- |
 | Report | Get | `report` | The latest report, the text the model wrote |
+| Regenerate Report | Post | `report/regenerate` | Writes the latest report again, e.g. after a bad one or a changed setting |
 | STATUS | Get | `status` | `{"generating":false,"lastReportEndUtc":"2026-12-01T06:00:00Z","model":"~/rkllm/model.rkllm","lastAiResult":"ok"}` |
-| History | Get | `history` | `{"fromUtc":"…","toUtc":"…","resolutionSeconds":3600,"readings":[{"deviceId":"fridge","device":"Fridge","reading":"temperature","name":"Temperature","average":4.2,"min":3.6,"max":9.1,"points":[…]}]}` |
+| History | Get | `history` | `{"fromUtc":"…","toUtc":"…","resolutionSeconds":3600,"readings":[{"deviceId":"fridge","device":"Fridge","reading":"temperature","name":"Temperature","average":4.2,"min":3.6,"minAtUtc":"…","max":9.1,"maxAtUtc":"…","points":[…]}]}` |
 
 ## How it works
 
@@ -18,37 +19,54 @@ The module never sends anything anywhere: it only offers values, and workflows d
    Short texts and true/false values, such as a lamp's `status`, are kept when they change.
    Event actions, such as Frigate detections, are kept as they come, and so are online and offline changes.
    The `info` heartbeat and ids, links and settings are not kept.
+   A device deleted on the hub is forgotten: its cleared twin removes its name and presence, also after a start when the twin is no longer on the broker.
+   Its readings stay in the history until they are too old, but not in the report.
    Readings are written to SQLite once a minute, in `~/.local/share/HomeManagement.Analytics/analytics.db`, and kept for 180 days.
-3. Every day at `Analytics:ReportTime`, 04:00 by default, the module computes the facts of the last 24 hours: average, minimum and maximum of each reading, the energy of power readings, how the 24 hours compare with the same 24 hours of the 7 days before, hours far from the usual, events, state durations and offline devices.
+3. Every day at `Analytics:ReportTime`, 04:00 by default, the module computes the facts of the last 24 hours: average, minimum and maximum of each reading, the energy of power readings, how the 24 hours compare with the same 24 hours of the 7 days before, peaks and drops far from the usual, events, state durations and offline devices.
+   The minimum and the maximum are single readings, never averages, and their times are exact to 5 minutes.
+   An unusual peak or drop is found by comparing the highest and the lowest reading of an hour with those of the same hour of the earlier days, because an hourly average hides a voltage drop of a few seconds.
+   A power peak must also be above every peak of the earlier days, because appliances run at another hour every day.
    Earlier periods with less than half the data of the reported one, e.g. the one the module was installed in, are left out of the comparison.
    A reading with data for less than a quarter of the 24 hours, e.g. from a device that was offline most of the day, is not called unusual and gets no forecast, because a few minutes say nothing about the day.
    It forecasts the next 24 hours of temperatures with Holt's linear trend method; power and motion follow the sun and the people, so they get no forecast.
    The numbers are computed in code, because a small model gets arithmetic wrong.
    After a start that missed the report time, the missed report is written right away.
-4. The model gets the key facts as lines of text (`FactsText`): what is unusual, temperatures with the forecast, energy and offline devices, in that order.
+4. The model gets the key facts as lines of text (`FactsText`): what is unusual, temperatures with the forecast, the grid voltage, energy and offline devices, in that order.
    The lowest and the highest value come in the order they happened, with their dates, because the 24 hours span two days and the model tells them in the order it reads them.
    Every number has its unit and every value its label, e.g. `highest 98.8%`, because a small model takes a bare number for whatever it is asked about; given raw JSON, it read the outdoor humidity of 98.8 as a temperature of 98.8 °C.
-   A model of about a billion parameters retells its input from top to bottom rather than choosing from it, so it gets only what the report should tell, and its instructions ask only for the kinds of facts the day has.
+   A model of about a billion parameters retells its input from top to bottom rather than choosing from it, so it gets only what the report should tell, and its instructions ask only for the kinds of facts the day has and name the devices with a voltage or energy.
+   Offline devices are finished sentences for the model to copy, because it went on with a list of names and called a device that was away for three hours offline the whole time.
+   Names from JSON are in words, e.g. `DC input power` for `dcInputPower`, because the model drops the others and then two energies of one device look like one.
+   Only an unusual reading is compared with the 24 hours before and the usual value.
    The lines are in English, which small models read best; the model writes in the language of `Analytics:Culture`.
-   The facts are rounded to the precision of a sensor; technical readings (`Analytics:ReportExcludedProperties`), states that lasted less than 5 minutes and devices offline for less than a minute are left out.
+   The facts are rounded to the precision of a sensor; technical readings (`Analytics:ReportExcludedProperties`), states that lasted less than 5 minutes and devices offline for less than a minute are left out, and so are readings that did not change in the 24 hours, unless that is unusual.
 5. The model's answer is the report as it is written: no title, no units or facts are added, and nothing is parsed, cleaned or shortened.
    When the model is off there is no report; the history is still recorded.
-   When it fails, e.g. it does not answer in time, there is no report either: STATUS has the error in `lastAiResult`, and the module tries again in 15 minutes.
+   A report is a few sentences, so an answer that reaches `Llm:MaxOutputTokens` is a model repeating itself: it is never a report, and the model is asked once more with `Llm:RetryFrequencyPenalty`.
+   The facts and such answers are in the log of the service.
+   When it fails, e.g. it does not answer in time or repeats itself again, there is no report either: STATUS has the error in `lastAiResult`, and the module tries again in 15 minutes.
 6. The report becomes the value of the Report action.
+   **Regenerate Report** writes the report of the same 24 hours again.
+   The command answers right away and the model writes in the background: STATUS shows `generating`, then the result in `lastAiResult`.
+   The current report is kept until the new one is ready, also when the model fails.
+   With `Llm:TopK` 1 the same facts and settings give the same text, so a new text needs a changed setting or a new version of the module.
 
 The facts the model gets look like this:
 
 ```text
 • ⚠ unusual; Frigate › Detection: 28 times; usually 0 a day; most at 14:00; camera=garden ×28, label=person ×28
-• Outdoor Temperature And Humidity › temperature: highest 7.08 °C at 20:00 on 6 December, then lowest -16.3 °C at 03:45 on 7 December, average -13.5 °C; lower than the previous 24 h (-3.98 °C); forecast for the next 24 h: from -10.1 °C to 2.23 °C, average -6.98 °C
-• Indoor Temperature And Humidity › temperature: highest 14.2 °C at 08:50 on 6 December, then lowest 11.2 °C at 16:35 on 6 December, average 12.7 °C; lower than the previous 24 h (15 °C)
-• Bluetti › acOutputPower: lowest 0 W at 04:30 on 6 December, then highest 31 W at 18:50 on 6 December, average 11.6 W; lower than the previous 24 h (12 W); energy 0.26 kWh
-• Fridge: offline the whole time
+• Outdoor Temperature And Humidity › temperature: highest 7.08 °C at 20:00 on 6 December, then lowest -16.3 °C at 03:45 on 7 December, average -13.5 °C; forecast for the next 24 h: from -10.1 °C to 2.23 °C, average -6.98 °C
+• Indoor Temperature And Humidity › temperature: highest 14.2 °C at 08:50 on 6 December, then lowest 11.2 °C at 16:35 on 6 December, average 12.7 °C
+• Power Detector › voltage: lowest 187 V at 18:40 on 6 December, then highest 246 V at 03:15 on 7 December, average 228 V
+• Bluetti › AC output power: energy 0.26 kWh; lowest 0 W at 04:30 on 6 December, then highest 31 W at 18:50 on 6 December, average 11.6 W
+• Dehumidifier was offline for 3 h 10 min in 1 outage and online the rest of the time.
+• Fridge and Boiler were offline the whole time.
 ```
 
 ## History for AI agents
 
 The History action publishes every numeric reading of the last day, in hourly points with their average, minimum and maximum, counted in `Analytics:TimeZoneId`.
+The minimum and maximum are single readings, and the ones of the whole day have their time, exact to 5 minutes.
 It is rebuilt every 10 minutes and, like any Get action, the hub keeps the last value.
 The MCP tool `GetDeviceHistory` of the hub picks the readings of one device from it, so AI agents can answer questions such as how cold it was last night.
 The hub never opens the database of the module and never has to ask it.
@@ -76,13 +94,14 @@ The comparison with earlier days, unusual values and the forecast need at least 
 - `Analytics:BaselineDays`: how many earlier days a day is compared with, 7 by default.
 - `Analytics:RetentionDays`: how long the history is kept, 180 days by default.
 - `Analytics:ExcludedKeys` and `Analytics:ExcludedProperties`: telemetry keys and JSON properties that are not kept.
-- `Analytics:ReportExcludedProperties`: readings that are kept for the history but left out of the report, `voltage`, `current` and `timeRemainingSeconds` by default; a name matches the end of the last part of a JSON path, so `voltage` also leaves out `acOutputVoltage`.
+- `Analytics:ReportExcludedProperties`: readings that are kept for the history but left out of the report, `solar1.power`, `solar2.power` (`dcInputPower` is their sum), `solar1.voltage`, `solar2.voltage`, `acOutputVoltage`, `current` and `timeRemainingSeconds` by default; a name matches the end of a JSON path, so `current` also leaves out `acInputCurrent`.
 - `Llm:Provider`: `Rkllm`, the model on the NPU, or `OpenAI`, any OpenAI-compatible server at `Llm:Endpoint` with `Llm:Model`, e.g. Ollama on a PC for a test.
 - `Llm:ModelPath` and `Llm:RuntimeLibrary`: `~/rkllm/model.rkllm` and `~/rkllm/librkllmrt.so`, which `llm/setup-llm.sh` downloads.
 - `Llm:MemoryReserveMb`: memory left for the rest of the board while the model is loaded, 300 MB by default.
 - `Llm:HomeDescription`: what the model should know about the home, e.g. `Bluetti is a solar battery; the boiler heats water`.
 - `Llm:Enabled`: `false` writes no reports and only records the history.
-- `Llm:MaxOutputTokens`: the longest answer, 800 tokens, about the 4096 characters of a Telegram message.
+- `Llm:MaxOutputTokens`: the longest answer, 800 tokens, about the 4096 characters of a Telegram message; an answer that reaches it is not a report.
+- `Llm:RetryFrequencyPenalty`: the frequency penalty of the second attempt after such an answer, 0.3 by default.
 - `Llm:TopK`, `Llm:TopP`, `Llm:Temperature`, `Llm:RepeatPenalty`, `Llm:PresencePenalty`, `Llm:FrequencyPenalty`: the sampling, see below.
 
 ### Sampling
@@ -92,6 +111,9 @@ That was measured with the key facts as text lines, the input the model gets now
 
 - `TopK` 1, i.e. always the most likely token, copies the numbers most faithfully and attaches them to the right device.
 - `PresencePenalty` 0.5 keeps it from repeating a sentence until the output limit; without it about one report in five did.
+  It does not always: the penalty is the same however often a token was written, so it cannot end a loop whose words were all written before, as happened on 22 December 2026.
+- `FrequencyPenalty` grows with every repetition, which can end such a loop, but it also grows for the digits of the numbers to copy, so only the second attempt uses it.
+  Its value of 0.3 was not measured with the model.
 - `RepeatPenalty` and a `PresencePenalty` of 1 or more also make the model avoid the numbers it should copy, so it invents others; the earlier `RepeatPenalty` 1.1 did that.
 - A higher temperature with Qwen's recommended `PresencePenalty` 1.5 invented numbers in most reports.
 

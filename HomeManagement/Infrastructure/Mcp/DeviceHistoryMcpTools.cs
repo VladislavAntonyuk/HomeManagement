@@ -30,7 +30,7 @@ public class DeviceHistoryMcpTools
 
     [McpServerTool(UseStructuredContent = true, ReadOnly = true)]
     [Description("Returns the history of the last 24 hours of the numeric readings of a device, e.g. temperature, battery level or solar power: " +
-                 "the average, minimum and maximum of each hour (oldest first, times in UTC) and of the whole day. " +
+                 "the average, lowest and highest single reading of each hour (oldest first, times in UTC) and of the whole day, with the time of the lowest and the highest one. " +
                  "Hours without readings, e.g. while the device was offline, are missing. " +
                  "When the device or reading has no history, the error lists the ones that have.")]
     public static async Task<McpDeviceHistory> GetDeviceHistory(

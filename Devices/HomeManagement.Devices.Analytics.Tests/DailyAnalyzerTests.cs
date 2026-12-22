@@ -20,7 +20,7 @@ public class DailyAnalyzerTests
         new DeviceAction("Detection", CommandType.Event, "detection"),
         new DeviceAction("garden State", CommandType.Get, "cameras/garden"));
 
-    private static readonly KnownDevice[] OtherDevices = [Device("fridge", "fridge"), Device("camera", "camera"), Device("lamp", "lamp")];
+    private static readonly KnownDevice[] OtherDevices = [Device("fridge", "fridge"), Device("camera", "camera"), Device("lamp", "lamp"), Device("bluetti", "bluetti"), Device("detector", "detector")];
 
     [Fact]
     public void Analyze_DayLikeTheEarlierOnes_IsNotUnusualAndHasForecast()
@@ -63,7 +63,60 @@ public class DailyAnalyzerTests
 
         Assert.True(series.ZScore < -DailyAnalyzer.UnusualZScore);
         Assert.True(series.IsUnusual);
-        Assert.Contains(series.Deviations, x => x.Hour == new TimeOnly(14, 0) && x.Value == 30);
+        Assert.Contains(series.Deviations, x => x.Time == new TimeOnly(14, 0) && x.Value == 30 && x.IsHigh);
+    }
+
+    [Fact]
+    public void Analyze_ShortVoltageDropAndSurge_AreReportedAsMeasured()
+    {
+        var (start, _) = DailyAnalyzer.DayRange(Day, Kyiv);
+        var buckets = Enumerable.Range(0, 8)
+            .SelectMany(d => DayOf(Day.AddDays(d - 7), hour => 228 + hour % 5, series: "status.voltage", deviceId: "detector"))
+            .ToList();
+        // One reading of the 30 in 5 minutes each, which hardly changes the average.
+        SetExtremes(buckets.Single(x => x.StartUtc == start.AddHours(18).AddMinutes(40)), min: 180, max: 231);
+        SetExtremes(buckets.Single(x => x.StartUtc == start.AddHours(3).AddMinutes(15)), min: 231, max: 262);
+
+        var series = Assert.Single(Analyze(buckets).Series);
+
+        Assert.Equal((180d, new DateTime(2026, 11, 30, 18, 40, 0)), (series.Min, series.MinAt));
+        Assert.Equal((262d, new DateTime(2026, 11, 30, 3, 15, 0)), (series.Max, series.MaxAt));
+        Assert.True(series.IsUnusual);
+        Assert.Equal(
+            [new Deviation(new TimeOnly(3, 15), 262, 231, true), new Deviation(new TimeOnly(18, 40), 180, 231, false)],
+            series.Deviations);
+
+        static void SetExtremes(NumericBucket bucket, double min, double max)
+        {
+            bucket.Count = 30;
+            bucket.Sum = 28 * 231 + min + max;
+            (bucket.Min, bucket.Max) = (min, max);
+        }
+    }
+
+    [Theory]
+    [InlineData(2000, false)]
+    [InlineData(4000, true)]
+    public void Analyze_PowerPeakAtAnotherHour_IsUnusualOnlyAboveTheEarlierPeaks(double power, bool isUnusual)
+    {
+        // A kettle at 08:00 every day, and today at 15:00.
+        var buckets = Enumerable.Range(1, 7)
+            .SelectMany(d => DayOf(Day.AddDays(-d), hour => hour == 8 ? 2000 : 0, series: "status.acOutputPower", deviceId: "bluetti"))
+            .Concat(DayOf(Day, hour => hour == 15 ? power : 0, series: "status.acOutputPower", deviceId: "bluetti"))
+            .ToList();
+
+        Assert.Equal(isUnusual, Assert.Single(Analyze(buckets).Series).Deviations.Count > 0);
+    }
+
+    [Fact]
+    public void Analyze_DefaultOptions_ReportTheGridVoltageOnly()
+    {
+        string[] keys = ["status.voltage", "status.acInputVoltage", "status.acOutputVoltage", "status.solar1.voltage", "status.solar2.voltage", "status.solar1.current", "status.solar1.power", "status.solar2.power"];
+        var buckets = keys.SelectMany(x => DayOf(Day, hour => 220 + hour, series: x, deviceId: "bluetti")).ToList();
+
+        var series = DailyAnalyzer.Analyze(Input(buckets), Flattener, new AnalyticsOptions().ReportExcludedProperties).Series;
+
+        Assert.Equal(["acInputVoltage", "voltage"], series.Select(x => x.Name).Order());
     }
 
     [Fact]
@@ -108,6 +161,19 @@ public class DailyAnalyzerTests
     }
 
     [Fact]
+    public void Analyze_DeletedDevice_IsNotReported()
+    {
+        var (start, _) = DailyAnalyzer.DayRange(Day, Kyiv);
+        var input = Input(
+            [.. DayOf(Day, hour => hour, deviceId: "deleted")],
+            statesBefore: [State("deleted", "status", "off", start.AddDays(-1))],
+            states: [State("deleted", "status", "on", start.AddHours(9))],
+            presenceBefore: [Presence("deleted", false, start.AddDays(-1))]);
+
+        Assert.True(DailyAnalyzer.Analyze(input, Flattener, NotExcluded).IsEmpty);
+    }
+
+    [Fact]
     public void Analyze_PartsOfADevice_AreNamedByTheirAction()
     {
         var (start, _) = DailyAnalyzer.DayRange(Day, Kyiv);
@@ -127,6 +193,20 @@ public class DailyAnalyzerTests
         var buckets = Enumerable.Range(0, 3).SelectMany(d => DayOf(Day.AddDays(-d), _ => 229.4)).ToList();
 
         Assert.Empty(Analyze(buckets).Series);
+    }
+
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(500, true)]
+    public void Analyze_UnchangedToday_IsReportedOnlyWhenItUsuallyChanges(double usualPower, bool isReported)
+    {
+        // One short use a week ago, or solar power every day but today.
+        var buckets = Enumerable.Range(0, 8)
+            .SelectMany(d => DayOf(Day.AddDays(-d), hour => d == 0 || hour is < 8 or >= 18 ? 0 : usualPower, series: "status.dcInputPower", deviceId: "bluetti"))
+            .ToList();
+        buckets.First(x => x.StartUtc < DailyAnalyzer.DayRange(Day.AddDays(-6), Kyiv).StartUtc).Max = 600;
+
+        Assert.Equal(isReported, Analyze(buckets).Series.Count == 1);
     }
 
     [Fact]
@@ -202,10 +282,14 @@ public class DailyAnalyzerTests
             .Where(x => x.DeviceId == "camera" || x.StartUtc < start || x.StartUtc >= start.AddHours(18))
             .ToList();
 
+        // One of the six motion readings is 0: a reading that never changes is left out anyway.
+        var first = buckets.Single(x => x.DeviceId == "camera" && x.StartUtc == start.AddHours(18));
+        (first.Min, first.Sum) = (0, 1);
+
         var series = Analyze(buckets).Series;
 
         var motion = series.Single(x => x.Name == "motion");
-        Assert.Equal(1, motion.Average);
+        Assert.Equal(0.83, motion.Average);
         Assert.False(motion.IsUnusual);
         Assert.Null(motion.ZScore);
         // The outdoor sensor brought indoors at 18:00 has a quarter of the day: still assessed, so its jump is unusual.

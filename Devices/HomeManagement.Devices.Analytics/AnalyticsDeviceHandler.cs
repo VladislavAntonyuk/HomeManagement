@@ -9,17 +9,19 @@ namespace HomeManagement.Devices.Analytics;
 
 /// <summary>
 /// The analytics module as a device. It only offers values; workflows decide what to do with them.
-/// Report is the latest report of the last 24 hours, as text, e.g. for a Notify step;
+/// Report is the latest report of the last 24 hours, as text, e.g. for a Notify step; Regenerate Report writes it again;
 /// STATUS tells whether the model works; History is the last day of readings, which the hub keeps for its MCP tool.
 /// </summary>
-public sealed class AnalyticsDeviceHandler(ReportService reports, HistoryReader history, IOptions<LlmOptions> llmOptions) : IDeviceHandler
+public sealed class AnalyticsDeviceHandler(ReportService reports, ReportScheduler scheduler, HistoryReader history, IOptions<LlmOptions> llmOptions) : IDeviceHandler
 {
+    internal const string RegenerateKey = "report/regenerate";
     private const string StatusKey = "status";
     private const string HistoryKey = "history";
 
     private static readonly IReadOnlyList<DeviceAction> Actions =
     [
         new("Report", CommandType.Get, ReportService.ReportKey),
+        new("Regenerate Report", CommandType.Post, RegenerateKey),
         new("STATUS", CommandType.Get, StatusKey),
         new("History", CommandType.Get, HistoryKey)
     ];
@@ -29,8 +31,17 @@ public sealed class AnalyticsDeviceHandler(ReportService reports, HistoryReader 
 
     public IReadOnlyList<DeviceAction> GetActions() => Actions;
 
-    public Task<CommandResponse> ExecuteAsync(string command, string? value, CancellationToken token)
-        => Task.FromResult(new CommandResponse(false, $"Unknown command '{command}'."));
+    public async Task<CommandResponse> ExecuteAsync(string command, string? value, CancellationToken token)
+    {
+        if (command != RegenerateKey)
+        {
+            return new CommandResponse(false, $"Unknown command '{command}'.");
+        }
+
+        return await scheduler.RequestAsync(token) is { } error
+            ? new CommandResponse(false, error)
+            : new CommandResponse(true, "The report is being written; it takes a few minutes.");
+    }
 
     public async Task<string?> ReadAsync(string key, CancellationToken token)
     {

@@ -22,6 +22,9 @@ public sealed class TelemetryRecorder(
 {
     private static readonly TimeSpan FlushInterval = TimeSpan.FromMinutes(1);
 
+    // The broker sends all retained twins right after the connection.
+    private static readonly TimeSpan TwinsTimeout = TimeSpan.FromSeconds(10);
+
     private readonly Lock _sync = new();
     private readonly SemaphoreSlim _flushLock = new(1, 1);
     private readonly TaskCompletionSource _loaded = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -34,23 +37,47 @@ public sealed class TelemetryRecorder(
     private readonly Dictionary<string, bool> _online = new(StringComparer.Ordinal);
     private readonly Dictionary<string, HashSet<string>> _eventKeys = new(StringComparer.Ordinal);
 
+    // The devices with a twin on the broker since the start, and when the first one came.
+    private readonly HashSet<string> _seenDevices = new(StringComparer.Ordinal);
+    private DateTimeOffset? _firstTwinAt;
+    private bool _forgotMissingDevices;
+
     // Not written yet.
     private Dictionary<(string DeviceId, string Series, DateTime StartUtc), BucketDelta> _buckets = [];
     private List<StateChange> _states = [];
     private List<DeviceEvent> _events = [];
     private List<PresenceChange> _presence = [];
     private Dictionary<string, KnownDevice> _devices = new(StringComparer.Ordinal);
+    private HashSet<string> _forgottenDevices = new(StringComparer.Ordinal);
 
     public async Task OnTwinAsync(IInboundEnvelope<DeviceTwin> envelope)
     {
         await _loaded.Task;
-        if (!TryGetDevice(envelope, out var deviceId, out _) || envelope.Message is not { } twin || string.IsNullOrWhiteSpace(twin.Name))
+        if (TryGetDevice(envelope, out var deviceId, out _))
         {
-            return;
+            RecordTwin(deviceId, envelope.Message);
         }
+    }
 
+    /// <param name="twin">Null when the retained twin was cleared, which is how the hub deletes a device.</param>
+    internal void RecordTwin(string deviceId, DeviceTwin? twin)
+    {
         lock (_sync)
         {
+            if (twin is null)
+            {
+                Forget(deviceId);
+                return;
+            }
+
+            if (string.IsNullOrWhiteSpace(twin.Name))
+            {
+                return;
+            }
+
+            _firstTwinAt ??= timeProvider.GetUtcNow();
+            _seenDevices.Add(deviceId);
+            _forgottenDevices.Remove(deviceId);
             _eventKeys[deviceId] = [.. twin.Actions.Where(x => x.CommandType == CommandType.Event).Select(x => x.Command)];
             _devices[deviceId] = new KnownDevice
             {
@@ -76,11 +103,14 @@ public sealed class TelemetryRecorder(
             DeviceTopics.Offline => false,
             _ => null
         };
-        if (isOnline is not { } online)
+        if (isOnline is { } online)
         {
-            return;
+            RecordStatus(deviceId, online);
         }
+    }
 
+    internal void RecordStatus(string deviceId, bool online)
+    {
         lock (_sync)
         {
             if (_online.TryGetValue(deviceId, out var current) && current == online)
@@ -153,6 +183,72 @@ public sealed class TelemetryRecorder(
     }
 
     /// <summary>
+    /// Waits, for a few seconds after a start, until the retained twins have come and the devices without one are forgotten.
+    /// </summary>
+    internal async Task WaitForTwinsAsync(CancellationToken token)
+    {
+        TimeSpan remaining;
+        lock (_sync)
+        {
+            // Without a single twin the module is not connected, and there is nothing to wait for.
+            if (_forgotMissingDevices || _firstTwinAt is not { } firstTwinAt)
+            {
+                return;
+            }
+
+            remaining = firstTwinAt + TwinsTimeout - timeProvider.GetUtcNow();
+        }
+
+        if (remaining > TimeSpan.Zero)
+        {
+            await Task.Delay(remaining, timeProvider, token);
+        }
+
+        await ForgetMissingDevicesAsync(token);
+    }
+
+    /// <summary>
+    /// Forgets, once, the devices without a twin on the broker: they were deleted while the module was not running.
+    /// Otherwise their last status, usually offline, would be in every report.
+    /// </summary>
+    internal async Task ForgetMissingDevicesAsync(CancellationToken token)
+    {
+        lock (_sync)
+        {
+            if (_forgotMissingDevices || _firstTwinAt is not { } firstTwinAt || timeProvider.GetUtcNow() - firstTwinAt < TwinsTimeout)
+            {
+                return;
+            }
+        }
+
+        await using var dbContext = await dbContextFactory.CreateDbContextAsync(token);
+        var known = await dbContext.KnownDevices.Select(x => x.DeviceId).ToListAsync(token);
+        lock (_sync)
+        {
+            foreach (var deviceId in known.Where(x => !_seenDevices.Contains(x)))
+            {
+                logger.LogInformation("Forgetting '{DeviceId}': it has no twin on the broker any more.", deviceId);
+                Forget(deviceId);
+            }
+
+            _forgotMissingDevices = true;
+        }
+    }
+
+    /// <summary>
+    /// The readings stay until they are too old, in case the device comes back; the report leaves out devices without a name.
+    /// </summary>
+    private void Forget(string deviceId)
+    {
+        _online.Remove(deviceId);
+        _eventKeys.Remove(deviceId);
+        _seenDevices.Remove(deviceId);
+        _devices.Remove(deviceId);
+        _presence.RemoveAll(x => x.DeviceId == deviceId);
+        _forgottenDevices.Add(deviceId);
+    }
+
+    /// <summary>
     /// Writes what was recorded since the last call.
     /// </summary>
     public async Task FlushAsync(CancellationToken token)
@@ -165,6 +261,7 @@ public sealed class TelemetryRecorder(
             List<DeviceEvent> events;
             List<PresenceChange> presence;
             Dictionary<string, KnownDevice> devices;
+            HashSet<string> forgotten;
             lock (_sync)
             {
                 (buckets, _buckets) = (_buckets, []);
@@ -172,21 +269,22 @@ public sealed class TelemetryRecorder(
                 (events, _events) = (_events, []);
                 (presence, _presence) = (_presence, []);
                 (devices, _devices) = (_devices, new Dictionary<string, KnownDevice>(StringComparer.Ordinal));
+                (forgotten, _forgottenDevices) = (_forgottenDevices, new HashSet<string>(StringComparer.Ordinal));
             }
 
-            if (buckets.Count + states.Count + events.Count + presence.Count + devices.Count == 0)
+            if (buckets.Count + states.Count + events.Count + presence.Count + devices.Count + forgotten.Count == 0)
             {
                 return;
             }
 
             try
             {
-                await WriteAsync(buckets, states, events, presence, devices.Values, token);
+                await WriteAsync(buckets, states, events, presence, devices.Values, forgotten, token);
             }
             catch (Exception e) when (e is not OperationCanceledException)
             {
                 logger.LogError(e, "Failed to write the recorded telemetry; it is written with the next batch.");
-                Restore(buckets, states, events, presence, devices);
+                Restore(buckets, states, events, presence, devices, forgotten);
             }
         }
         finally
@@ -203,7 +301,20 @@ public sealed class TelemetryRecorder(
         using var timer = new PeriodicTimer(FlushInterval, timeProvider);
         while (await timer.WaitForNextTickAsync(stoppingToken))
         {
+            await TryForgetMissingDevicesAsync(stoppingToken);
             await FlushAsync(stoppingToken);
+        }
+    }
+
+    private async Task TryForgetMissingDevicesAsync(CancellationToken token)
+    {
+        try
+        {
+            await ForgetMissingDevicesAsync(token);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            logger.LogError(e, "Failed to look for deleted devices; trying again in {Interval}.", FlushInterval);
         }
     }
 
@@ -260,6 +371,7 @@ public sealed class TelemetryRecorder(
         List<DeviceEvent> events,
         List<PresenceChange> presence,
         IEnumerable<KnownDevice> devices,
+        HashSet<string> forgotten,
         CancellationToken token)
     {
         await using var dbContext = await dbContextFactory.CreateDbContextAsync(token);
@@ -279,6 +391,13 @@ public sealed class TelemetryRecorder(
                      Max = max(Max, excluded.Max)
                  """,
                 token);
+        }
+
+        if (forgotten.Count > 0)
+        {
+            // Before the new presence is added: the device may have been announced again since.
+            await dbContext.KnownDevices.Where(x => forgotten.Contains(x.DeviceId)).ExecuteDeleteAsync(token);
+            await dbContext.PresenceChanges.Where(x => forgotten.Contains(x.DeviceId)).ExecuteDeleteAsync(token);
         }
 
         dbContext.StateChanges.AddRange(states);
@@ -308,10 +427,20 @@ public sealed class TelemetryRecorder(
         List<StateChange> states,
         List<DeviceEvent> events,
         List<PresenceChange> presence,
-        Dictionary<string, KnownDevice> devices)
+        Dictionary<string, KnownDevice> devices,
+        HashSet<string> forgotten)
     {
         lock (_sync)
         {
+            // A device forgotten since is not brought back, and one announced since is not forgotten.
+            foreach (var deviceId in _forgottenDevices)
+            {
+                devices.Remove(deviceId);
+                presence.RemoveAll(x => x.DeviceId == deviceId);
+            }
+
+            _forgottenDevices.UnionWith(forgotten.Where(x => !_devices.ContainsKey(x)));
+
             foreach (var (key, delta) in buckets)
             {
                 _buckets[key] = _buckets.TryGetValue(key, out var newer) ? delta.Merge(newer) : delta;

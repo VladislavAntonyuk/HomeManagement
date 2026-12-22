@@ -24,7 +24,7 @@ public sealed class DailyAnalyzer(IDbContextFactory<AnalyticsDbContext> dbContex
     public const double UnusualZScore = 2.5;
 
     /// <summary>
-    /// An hour this many typical spreads away from the same hour of the earlier periods is a deviation.
+    /// The highest or lowest reading of an hour this many typical spreads beyond the ones in the same hour of the earlier periods is a deviation.
     /// </summary>
     public const double DeviationScore = 4;
 
@@ -132,6 +132,13 @@ public sealed class DailyAnalyzer(IDbContextFactory<AnalyticsDbContext> dbContex
     {
         var names = new DeviceNames(input.Devices);
         var startUtc = input.EndUtc - Period;
+        // Readings of a deleted device stay in the history until they are too old, but they are no news.
+        input = input with
+        {
+            Buckets = [.. input.Buckets.Where(x => names.IsKnown(x.DeviceId))],
+            States = [.. input.States.Where(x => names.IsKnown(x.DeviceId))],
+            Events = [.. input.Events.Where(x => names.IsKnown(x.DeviceId))]
+        };
 
         return new DailyFacts(
             TimeZoneInfo.ConvertTimeFromUtc(startUtc, input.Zone),
@@ -182,7 +189,7 @@ public sealed class DailyAnalyzer(IDbContextFactory<AnalyticsDbContext> dbContex
             // A flag, e.g. motion, has no meaningful minimum, maximum or hourly deviation, only the share of the time it was on.
             var isFlag = series.All(x => x.Min is 0 or 1 && x.Max is 0 or 1);
             var (deviceName, seriesName) = names.Series(series.Key.DeviceId, series.Key.Series);
-            result.Add(new SeriesFacts(
+            var facts = new SeriesFacts(
                 deviceName,
                 seriesName,
                 unit,
@@ -198,38 +205,57 @@ public sealed class DailyAnalyzer(IDbContextFactory<AnalyticsDbContext> dbContex
                 Round(zScore),
                 assessed && unit == Units.Celsius ? Forecast(sequence.Select(x => x.Value).ToList()) : null,
                 unit == Units.Watt && current.Average >= 0 ? Round(current.EnergyWh / 1000) : null,
-                assessed && !isFlag ? FindDeviations(current, history, typicalRange) : []));
+                assessed && !isFlag ? FindDeviations(current, history, typicalRange, unit) : []);
+            // A reading that stayed the same is news only when it usually does not, e.g. no solar power all day.
+            if (current.Min != current.Max || facts.IsUnusual)
+            {
+                result.Add(facts);
+            }
         }
 
         // The unusual readings first, so they survive when the report is shortened; then what a person asks first: temperatures and energy.
         return [.. result
             .OrderByDescending(x => x.IsUnusual)
-            .ThenBy(x => x.Unit switch { Units.Celsius => 0, Units.Watt => 1, _ => 2 })
+            .ThenBy(x => x.Unit switch { Units.Celsius => 0, Units.Volt => 1, Units.Watt => 2, _ => 3 })
             .ThenByDescending(x => Math.Abs(x.ZScore ?? 0))
             .ThenBy(x => x.Device, StringComparer.CurrentCulture)
             .ThenBy(x => x.Name, StringComparer.CurrentCulture)];
     }
 
-    private static List<Deviation> FindDeviations(DayStats day, List<DayStats> history, double typicalRange)
+    /// <summary>
+    /// Compares the highest and the lowest reading of every hour, not its average, which would hide a spike or a drop of a few minutes.
+    /// </summary>
+    private static List<Deviation> FindDeviations(DayStats day, List<DayStats> history, double typicalRange, string unit)
     {
         List<(Deviation Deviation, double Score)> deviations = [];
-        foreach (var (hour, value) in day.HourlyAverages)
+        foreach (var (hour, value) in day.Hours)
         {
-            var sameHour = history.Where(x => x.HourlyAverages.ContainsKey(hour)).Select(x => x.HourlyAverages[hour]).ToList();
+            var sameHour = history.Where(x => x.Hours.ContainsKey(hour)).Select(x => x.Hours[hour]).ToList();
             if (sameHour.Count < MinHistoryDays)
             {
                 continue;
             }
 
-            var expected = sameHour.Average();
-            var score = Math.Abs(value - expected) / Spread(StandardDeviation(sameHour), typicalRange, expected);
-            if (score >= DeviationScore)
+            // An appliance runs at another hour every day, so a power must also be beyond everything in the earlier periods.
+            var peak = unit == Units.Watt && value.Max <= history.Max(x => x.Max) ? 0 : Score(value.Max, sameHour.Select(x => x.Max));
+            var drop = unit == Units.Watt && value.Min >= history.Min(x => x.Min) ? 0 : -Score(value.Min, sameHour.Select(x => x.Min));
+            if (Math.Max(peak, drop) >= DeviationScore)
             {
-                deviations.Add((new Deviation(new TimeOnly(hour, 0), Round(value), Round(expected)), score));
+                // Only the larger one of an hour: on a much colder day both are far off, which is the same news twice.
+                deviations.Add(peak >= drop
+                    ? (new Deviation(TimeOnly.FromDateTime(value.MaxAtLocal), Round(value.Max), Round(sameHour.Average(x => x.Max)), true), peak)
+                    : (new Deviation(TimeOnly.FromDateTime(value.MinAtLocal), Round(value.Min), Round(sameHour.Average(x => x.Min)), false), drop));
             }
         }
 
-        return [.. deviations.OrderByDescending(x => x.Score).Take(MaxDeviationsPerSeries).Select(x => x.Deviation).OrderBy(x => x.Hour)];
+        return [.. deviations.OrderByDescending(x => x.Score).Take(MaxDeviationsPerSeries).Select(x => x.Deviation).OrderBy(x => x.Time)];
+
+        double Score(double value, IEnumerable<double> usual)
+        {
+            var values = usual.ToList();
+            var expected = values.Average();
+            return (value - expected) / Spread(StandardDeviation(values), typicalRange, expected);
+        }
     }
 
     /// <summary>
@@ -401,13 +427,10 @@ public sealed class DailyAnalyzer(IDbContextFactory<AnalyticsDbContext> dbContex
     private static int PeriodIndex(DateTime utc, DateTime endUtc) => (int)((endUtc - utc - TimeSpan.FromTicks(1)) / Period);
 
     /// <summary>
-    /// Whether the last part of a series key ends with an excluded name, e.g. voltage for solar1.voltage and acOutputVoltage.
+    /// Whether a series key ends with an excluded name, e.g. current for status.solar1.current and status.acInputCurrent, or solar1.voltage for status.solar1.voltage.
     /// </summary>
     private static bool IsExcluded(string series, IReadOnlyCollection<string> excludedProperties)
-    {
-        var name = Units.LastPart(series);
-        return excludedProperties.Any(x => name.EndsWith(x, StringComparison.OrdinalIgnoreCase));
-    }
+        => excludedProperties.Any(x => series.EndsWith(x, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>
     /// A value with the precision a sensor has, e.g. 12.4 rather than 12.368867523845578, so the language model copies it as it is.
@@ -462,24 +485,40 @@ public sealed class DailyAnalyzer(IDbContextFactory<AnalyticsDbContext> dbContex
         DateTime MaxAtLocal,
         int Buckets,
         double EnergyWh,
-        IReadOnlyDictionary<int, double> HourlyAverages)
+        IReadOnlyDictionary<int, Extremes> Hours)
     {
         public static DayStats Of(IEnumerable<NumericBucket> buckets, TimeZoneInfo zone)
         {
             var list = buckets.OrderBy(x => x.StartUtc).ToList();
-            var min = list.MinBy(x => x.Min)!;
-            var max = list.MaxBy(x => x.Max)!;
+            var extremes = Extremes.Of(list, zone);
             return new DayStats(
                 list.Sum(x => x.Sum) / list.Sum(x => x.Count),
-                min.Min,
-                TimeZoneInfo.ConvertTimeFromUtc(min.StartUtc, zone),
-                max.Max,
-                TimeZoneInfo.ConvertTimeFromUtc(max.StartUtc, zone),
+                extremes.Min,
+                extremes.MinAtLocal,
+                extremes.Max,
+                extremes.MaxAtLocal,
                 list.Count,
                 // A power sensor reads a little below zero at night; that is noise, not energy.
                 list.Sum(x => Math.Max(0, x.Average) * NumericBucket.Width.TotalHours),
                 list.GroupBy(x => TimeZoneInfo.ConvertTimeFromUtc(x.StartUtc, zone).Hour)
-                    .ToDictionary(x => x.Key, x => x.Sum(b => b.Sum) / x.Sum(b => b.Count)));
+                    .ToDictionary(x => x.Key, x => Extremes.Of([.. x], zone)));
+        }
+    }
+
+    /// <summary>
+    /// The lowest and the highest single reading and the start of the buckets they were in.
+    /// </summary>
+    private sealed record Extremes(double Min, DateTime MinAtLocal, double Max, DateTime MaxAtLocal)
+    {
+        public static Extremes Of(IReadOnlyCollection<NumericBucket> buckets, TimeZoneInfo zone)
+        {
+            var min = buckets.MinBy(x => x.Min)!;
+            var max = buckets.MaxBy(x => x.Max)!;
+            return new Extremes(
+                min.Min,
+                TimeZoneInfo.ConvertTimeFromUtc(min.StartUtc, zone),
+                max.Max,
+                TimeZoneInfo.ConvertTimeFromUtc(max.StartUtc, zone));
         }
     }
 }

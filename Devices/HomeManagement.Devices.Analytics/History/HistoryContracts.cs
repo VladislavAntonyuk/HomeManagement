@@ -13,6 +13,7 @@ public sealed record HistorySnapshot(DateTimeOffset FromUtc, DateTimeOffset ToUt
 /// <param name="Reading">The telemetry key and the JSON path of the value in it, e.g. <c>status.temperature</c>, or the key alone when the whole value is the number.</param>
 /// <param name="Name">A readable name: the JSON path, e.g. <c>temperature</c>, or the action name when the whole value is the number.</param>
 /// <param name="Average">The average of all readings of the range; also for <paramref name="Min"/> and <paramref name="Max"/>.</param>
+/// <param name="MinAtUtc">When the lowest single reading was, to 5 minutes; also for <paramref name="MaxAtUtc"/>.</param>
 /// <param name="Points">The points, oldest first; periods without readings, e.g. while the device was offline, have none.</param>
 public sealed record HistoryReading(
     string DeviceId,
@@ -21,7 +22,9 @@ public sealed record HistoryReading(
     string Name,
     double Average,
     double Min,
+    DateTimeOffset MinAtUtc,
     double Max,
+    DateTimeOffset MaxAtUtc,
     IReadOnlyList<HistoryPoint> Points);
 
 /// <summary>

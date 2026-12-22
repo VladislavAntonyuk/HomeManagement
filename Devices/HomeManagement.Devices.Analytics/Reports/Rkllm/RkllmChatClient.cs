@@ -76,8 +76,11 @@ public sealed class RkllmChatClient(IOptions<LlmOptions> options, DataFolder dat
                 run.Perf.GenerateTimeMs,
                 run.Perf.MemoryUsageMb);
 
+            // The runtime does not tell why it stopped. It may not count the first token, which the prefill gives.
+            var maxTokens = chatOptions?.MaxOutputTokens ?? settings.MaxOutputTokens;
             return new ChatResponse(new ChatMessage(ChatRole.Assistant, run.Text.ToString()))
             {
+                FinishReason = run.Perf.GenerateTokens >= maxTokens - 1 ? ChatFinishReason.Length : ChatFinishReason.Stop,
                 Usage = new UsageDetails { InputTokenCount = run.Perf.PrefillTokens, OutputTokenCount = run.Perf.GenerateTokens }
             };
         }

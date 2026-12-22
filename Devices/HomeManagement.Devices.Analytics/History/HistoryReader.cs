@@ -62,7 +62,7 @@ public sealed class HistoryReader(IDbContextFactory<AnalyticsDbContext> dbContex
             }
 
             var (device, name) = names.Series(series.Key.DeviceId, series.Key.Series);
-            readings.Add(new HistoryReading(series.Key.DeviceId, device, series.Key.Series, name, result.Average, result.Min, result.Max, result.Points));
+            readings.Add(new HistoryReading(series.Key.DeviceId, device, series.Key.Series, name, result.Average, result.Min, result.MinAtUtc, result.Max, result.MaxAtUtc, result.Points));
         }
 
         return new HistorySnapshot(

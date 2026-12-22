@@ -54,6 +54,8 @@ public sealed class HistoryAggregatorTests
         Assert.Equal(Math.Round(43.0 / 6, 3), result.Value.Average);
         Assert.Equal(2, result.Value.Min);
         Assert.Equal(20, result.Value.Max);
+        // The 5 minutes of the peaks, not the start of their hour.
+        Assert.Equal((From.AddMinutes(10), From.AddMinutes(10)), (result.Value.MinAtUtc, result.Value.MaxAtUtc));
     }
 
     [Fact]

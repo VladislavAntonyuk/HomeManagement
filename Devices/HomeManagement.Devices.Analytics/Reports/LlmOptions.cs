@@ -74,6 +74,7 @@ public sealed class LlmOptions
 
     /// <summary>
     /// The longest answer. English takes about 4.5 characters a token, so 800 tokens stay within the 4096 characters of a Telegram message with its title.
+    /// A report is much shorter; an answer that reaches the limit is a loop and never becomes a report.
     /// </summary>
     public int MaxOutputTokens { get; set; } = 800;
 
@@ -103,6 +104,13 @@ public sealed class LlmOptions
     public float PresencePenalty { get; set; } = 0.5f;
 
     public float FrequencyPenalty { get; set; }
+
+    /// <summary>
+    /// The <see cref="FrequencyPenalty"/> of the second attempt, after an answer that did not end within <see cref="MaxOutputTokens"/>.
+    /// It grows with every repetition, so it can end a loop that <see cref="PresencePenalty"/> cannot: that one is the same for every token already written.
+    /// It also grows for the digits of the numbers to copy, so it is not used for the first attempt.
+    /// </summary>
+    public float RetryFrequencyPenalty { get; set; } = 0.3f;
 
     /// <summary>
     /// Appended to the prompt, e.g. /no_think for a Qwen3 model. Qwen3.5 has no such switch; the runtime turns its thinking off.
