@@ -22,9 +22,9 @@
 		</PackageReference>
 		<PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="11.0.1" />
 		<PackageReference Include="Microsoft.Extensions.ServiceDiscovery.Yarp" Version="11.1.0" />
-		<PackageReference Include="ModelContextProtocol.AspNetCore" Version="2.4.1" />
-		<PackageReference Include="ModelContextProtocol.Extensions.Apps" Version="2.4.1" />
-		<PackageReference Include="MudBlazor" Version="9.15.0" />
+		<PackageReference Include="ModelContextProtocol.AspNetCore" Version="2.5.0" />
+		<PackageReference Include="ModelContextProtocol.Extensions.Apps" Version="2.5.0" />
+		<PackageReference Include="MudBlazor" Version="9.16.0" />
 		<PackageReference Include="Silverback.Integration.MQTT" Version="5.10.2" />
 		<PackageReference Include="SolarCalculator" Version="3.6.1" />
 		<PackageReference Include="Telegram.Bot" Version="22.10.5.2" />
