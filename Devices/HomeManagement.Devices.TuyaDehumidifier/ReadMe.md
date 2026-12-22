@@ -23,7 +23,7 @@ STATUS is JSON:
 ```
 
 - `mode`: `smartHumidity`, `laundry`, `night` or `airPurifier`; a mode of another model shows as the dehumidifier reports it.
-- `humidity`: humidity of the room, in %; left out in night mode, see below.
+- `humidity`: humidity of the room, in %.
 - `targetHumidity`: humidity the dehumidifier keeps, from 35% to 70% in steps of 5.
 - `tankFull`: the water tank is full and the dehumidifier stopped.
 - `defrosting`: the coil is defrosting.
@@ -35,8 +35,8 @@ It is also published every `TelemetryIntervalSeconds` (300 by default).
 The Wi-Fi module of the dehumidifier accepts every command, whether or not the dehumidifier acts on it, so a Post action waits for the dehumidifier to report the new value, for up to 5 seconds.
 Then it returns the new status; otherwise the command fails with the reason, e.g. that the dehumidifier is off, when it ignores a new mode.
 
-In night mode the dehumidifier stays connected, but it neither acts on commands nor reports its data points, until night mode is turned off with its buttons.
-The commands fail then, and STATUS leaves out `humidity`: the Wi-Fi module has the 50% it starts with, or the reading from before night mode, not a current one.
+In night mode the dehumidifier stays connected, but it ignores commands until night mode is turned off with its buttons, so the commands fail then.
+It reports the humidity in night mode once it is active again, e.g. after the tank was full; until then `humidity` may be the 50% its Wi-Fi module starts with.
 
 Workflows can use the STATUS properties, e.g. notify when `$.tankFull` is `true`, or set POWER to on when `$.humidity` of a humidity sensor is above 65.
 

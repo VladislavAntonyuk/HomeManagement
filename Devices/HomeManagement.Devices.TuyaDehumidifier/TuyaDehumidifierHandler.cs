@@ -171,27 +171,17 @@ public sealed class TuyaDehumidifierHandler : IDeviceHandler
         /// <summary>
         /// E.g. {"status":"on","mode":"smartHumidity","humidity":72,"targetHumidity":55,"tankFull":false,"defrosting":false,"faults":""}.
         /// faults lists the other fault codes, e.g. "E1, L2", and is empty when there are none.
-        /// humidity is left out in night mode, when the dehumidifier does not report it: its Wi-Fi module then has the 50 it starts with.
         /// </summary>
-        public string ToJson()
+        public string ToJson() => new JsonObject
         {
-            JsonObject json = new()
-            {
-                ["status"] = FormatPower(IsOn),
-                ["mode"] = FormatMode(Mode)
-            };
-
-            if (Mode != NightMode)
-            {
-                json["humidity"] = Humidity;
-            }
-
-            json["targetHumidity"] = TargetHumidity;
-            json["tankFull"] = HasFault(TankFullBit);
-            json["defrosting"] = HasFault(DefrostBit);
-            json["faults"] = string.Join(", ", FaultLabels.Where((_, bit) => bit is not TankFullBit and not DefrostBit && HasFault(bit)));
-            return json.ToJsonString();
-        }
+            ["status"] = FormatPower(IsOn),
+            ["mode"] = FormatMode(Mode),
+            ["humidity"] = Humidity,
+            ["targetHumidity"] = TargetHumidity,
+            ["tankFull"] = HasFault(TankFullBit),
+            ["defrosting"] = HasFault(DefrostBit),
+            ["faults"] = string.Join(", ", FaultLabels.Where((_, bit) => bit is not TankFullBit and not DefrostBit && HasFault(bit)))
+        }.ToJsonString();
 
         private bool HasFault(int bit) => (Faults & (1 << bit)) != 0;
     }
