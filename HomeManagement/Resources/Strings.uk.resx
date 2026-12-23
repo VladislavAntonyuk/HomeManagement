@@ -267,9 +267,6 @@
   <data name="Home_Cache" xml:space="preserve">
     <value>Кеш</value>
   </data>
-  <data name="Home_Command" xml:space="preserve">
-    <value>Команда</value>
-  </data>
   <data name="Home_CommandTimeout" xml:space="preserve">
     <value>Команда не завершилася за {0} с.</value>
   </data>
@@ -287,9 +284,6 @@
   </data>
   <data name="Home_DevicesOnline" xml:space="preserve">
     <value>{0} / {1} онлайн</value>
-  </data>
-  <data name="Home_EnterCommand" xml:space="preserve">
-    <value>Введіть команду...</value>
   </data>
   <data name="Home_FreeOf" xml:space="preserve">
     <value>Вільно {0} з {1} · {2}</value>
@@ -372,6 +366,9 @@
   <data name="Home_RebootRouterMessage" xml:space="preserve">
     <value>Перезавантажити маршрутизатор? Мережа буде недоступна кілька хвилин.</value>
   </data>
+  <data name="Home_RebootServerFailed" xml:space="preserve">
+    <value>Не вдалося перезавантажити сервер: {0}</value>
+  </data>
   <data name="Home_RebootServerMessage" xml:space="preserve">
     <value>Перезавантажити сервер Home Management?</value>
   </data>
@@ -395,6 +392,9 @@
   </data>
   <data name="Home_ShutDown" xml:space="preserve">
     <value>Вимкнути</value>
+  </data>
+  <data name="Home_ShutDownFailed" xml:space="preserve">
+    <value>Не вдалося вимкнути сервер: {0}</value>
   </data>
   <data name="Home_ShutDownMessage" xml:space="preserve">
     <value>Вимкнути сервер Home Management? Його доведеться вмикати вручну.</value>
@@ -422,9 +422,6 @@
   </data>
   <data name="Home_Terminal" xml:space="preserve">
     <value>Термінал</value>
-  </data>
-  <data name="Home_TerminalHint" xml:space="preserve">
-    <value>Виконайте команду на хабі, наприклад uptime або docker ps.</value>
   </data>
   <data name="Home_Threads" xml:space="preserve">
     <value>{0} · потоків: {1}</value>
@@ -668,6 +665,18 @@
   </data>
   <data name="StepKind_Notify" xml:space="preserve">
     <value>Надіслати сповіщення</value>
+  </data>
+  <data name="Terminal_Ended" xml:space="preserve">
+    <value>Сеанс завершено. Натисніть Enter, щоб почати новий.</value>
+  </data>
+  <data name="Terminal_Input" xml:space="preserve">
+    <value>Ввід термінала</value>
+  </data>
+  <data name="Terminal_Reconnecting" xml:space="preserve">
+    <value>З'єднання втрачено, відновлюємо...</value>
+  </data>
+  <data name="Terminal_TakenOver" xml:space="preserve">
+    <value>Сеанс відкрито в іншому вікні. Натисніть Enter, щоб продовжити тут.</value>
   </data>
   <data name="TimeReference_Fixed" xml:space="preserve">
     <value>Точний час</value>

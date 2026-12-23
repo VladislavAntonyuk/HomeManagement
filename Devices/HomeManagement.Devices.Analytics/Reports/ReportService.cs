@@ -66,13 +66,7 @@ public sealed class ReportService(
 
             logger.LogInformation("Creating the report of the 24 hours before {End:u}.", endUtc);
             var facts = await analyzer.AnalyzeAsync(endUtc, token);
-            // A quiet day, e.g. only states changed, has no key facts; then the model gets all of them.
-            var keyFacts = FactsText.Key(facts);
-            var analysis = await aiWriter.WriteAsync(
-                facts.From,
-                facts.To,
-                keyFacts.Lines.Count > 0 ? keyFacts : new KeyFacts(FactsText.All(facts), false, false, [], [], false),
-                token);
+            var analysis = await aiWriter.WriteAsync(FactsText.Parts(facts), token);
             LastAiResult = analysis.Text is not null ? "ok" : analysis.Error;
             // The report is only what the model writes; without it there is none, and the scheduler tries again later.
             if (analysis.Text is null)

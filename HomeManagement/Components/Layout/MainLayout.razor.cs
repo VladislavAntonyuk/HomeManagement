@@ -1,4 +1,5 @@
 ﻿using HomeManagement.Infrastructure.Localization;
+using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Routing;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.JSInterop;
@@ -8,14 +9,24 @@ namespace HomeManagement.Components.Layout;
 
 public partial class MainLayout
 {
+    // New at every start of the hub.
+    private static readonly string CurrentHubRun = Guid.NewGuid().ToString("N");
+
     private bool _drawerOpen = true;
     private bool _isDarkMode = true;
     private bool _rightToLeft;
     private ErrorBoundary? _errorBoundary;
     private MudThemeProvider? _themeProvider;
 
+    /// <summary>
+    /// The run of the hub that served this page. Kept when the circuit is paused and resumed.
+    /// </summary>
+    [PersistentState]
+    public string? HubRun { get; set; }
+
     protected override void OnInitialized()
     {
+        HubRun ??= CurrentHubRun;
         NavigationManager.LocationChanged += OnLocationChanged;
     }
 
@@ -24,7 +35,19 @@ public partial class MainLayout
     // A resumed circuit renders a new layout, so reading the current scheme here also catches up after the background.
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (!firstRender || _themeProvider is null)
+        if (!firstRender)
+        {
+            return;
+        }
+
+        // A page left open during a deploy resumes on the new hub with the old style sheets and scripts, so new components look broken.
+        if (HubRun != CurrentHubRun)
+        {
+            NavigationManager.Refresh(forceReload: true);
+            return;
+        }
+
+        if (_themeProvider is null)
         {
             return;
         }

@@ -38,6 +38,20 @@ RestartSec=10
 WantedBy=multi-user.target
 EOF
 
+# The service has no login session, so without this rule polkit asks for a password when the Home page reboots or shuts down the hub.
+# The multiple-sessions actions apply when somebody else is logged in, e.g. over SSH.
+sudo tee "/etc/polkit-1/rules.d/50-$service.rules" > /dev/null <<EOF
+polkit.addRule(function(action, subject) {
+    if (subject.user == "$(id -un)" &&
+        ["org.freedesktop.login1.reboot",
+         "org.freedesktop.login1.reboot-multiple-sessions",
+         "org.freedesktop.login1.power-off",
+         "org.freedesktop.login1.power-off-multiple-sessions"].indexOf(action.id) >= 0) {
+        return polkit.Result.YES;
+    }
+});
+EOF
+
 sudo systemctl daemon-reload
 sudo systemctl stop "$service" 2>/dev/null || true
 rm -rf "$target"

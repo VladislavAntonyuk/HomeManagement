@@ -11,16 +11,14 @@ namespace HomeManagement.Devices.Analytics.Reports;
 public sealed record AiAnalysis(string? Text, string? Error);
 
 /// <summary>
-/// Gives the local language model the facts of a day, see <see cref="FactsText"/>; its answer is the whole report, as it is.
+/// Asks the local language model for each part of the report, see <see cref="FactsText.Parts"/>; its answers, one after another, are the whole report, as they are.
 /// It runs offline, e.g. on the NPU of the board.
 /// </summary>
 public sealed class AiReportWriter(IChatClient chatClient, IOptions<LlmOptions> options, ILogger<AiReportWriter> logger)
 {
     private const int MaxErrorLength = 200;
 
-    /// <param name="from">Local start of the reported 24 hours.</param>
-    /// <param name="to">Local end of the reported 24 hours.</param>
-    public async Task<AiAnalysis> WriteAsync(DateTime from, DateTime to, KeyFacts facts, CancellationToken token)
+    public async Task<AiAnalysis> WriteAsync(IReadOnlyList<ReportPart> parts, CancellationToken token)
     {
         var settings = options.Value;
         if (!settings.Enabled)
@@ -28,38 +26,25 @@ public sealed class AiReportWriter(IChatClient chatClient, IOptions<LlmOptions> 
             return new AiAnalysis(null, "the model is off");
         }
 
-        List<ChatMessage> messages =
-        [
-            new(ChatRole.System, BuildInstructions(from, to, facts, settings.HomeDescription)),
-            new(ChatRole.User, $"{string.Join("\n", facts.Lines.Select(x => $"• {x}"))}\n\n{settings.PromptSuffix}".TrimEnd())
-        ];
-
+        // For the whole report.
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
         timeout.CancelAfter(TimeSpan.FromMinutes(Math.Max(1, settings.TimeoutMinutes)));
         try
         {
-            // So a bad report can be explained from the journal.
-            logger.LogInformation("The facts of the report:\n{Facts}", string.Join("\n", facts.Lines));
-
-            // With TopK 1 the same prompt gives the same answer, so the second attempt needs another penalty.
-            foreach (var frequencyPenalty in (float[])[settings.FrequencyPenalty, settings.RetryFrequencyPenalty])
+            List<string> texts = [];
+            foreach (var part in parts)
             {
-                var response = await AskAsync(messages, settings, frequencyPenalty, timeout.Token);
-                if (response.FinishReason != ChatFinishReason.Length)
+                var analysis = await WritePartAsync(part, settings, timeout.Token);
+                // A report without one of its parts would hide what happened, e.g. that a device is offline.
+                if (analysis.Text is null)
                 {
-                    // The answer is the report as the model wrote it.
-                    return string.IsNullOrWhiteSpace(response.Text) ? new AiAnalysis(null, "empty answer") : new AiAnalysis(response.Text, null);
+                    return analysis;
                 }
 
-                // A report is a few sentences, far below the limit, so the model was repeating itself.
-                logger.LogWarning(
-                    "The answer did not end within {MaxOutputTokens} tokens with a frequency penalty of {FrequencyPenalty}: {Text}",
-                    settings.MaxOutputTokens,
-                    frequencyPenalty,
-                    response.Text);
+                texts.Add(analysis.Text);
             }
 
-            return new AiAnalysis(null, $"the answer did not end within {settings.MaxOutputTokens} tokens");
+            return new AiAnalysis(string.Join("\n", texts), null);
         }
         catch (OperationCanceledException) when (timeout.IsCancellationRequested && !token.IsCancellationRequested)
         {
@@ -72,6 +57,37 @@ public sealed class AiReportWriter(IChatClient chatClient, IOptions<LlmOptions> 
             var message = e.Message.ReplaceLineEndings(" ");
             return new AiAnalysis(null, message.Length > MaxErrorLength ? $"{message[..MaxErrorLength]}…" : message);
         }
+    }
+
+    private async Task<AiAnalysis> WritePartAsync(ReportPart part, LlmOptions settings, CancellationToken token)
+    {
+        var facts = string.Join("\n", part.Lines);
+        List<ChatMessage> messages =
+        [
+            new(ChatRole.System, BuildInstructions(part, settings.HomeDescription)),
+            new(ChatRole.User, $"{facts}\n\n{settings.PromptSuffix}".TrimEnd())
+        ];
+
+        // With TopK 1 the same prompt gives the same answer, so the second attempt needs another penalty.
+        foreach (var frequencyPenalty in (float[])[settings.FrequencyPenalty, settings.RetryFrequencyPenalty])
+        {
+            var response = await AskAsync(messages, settings, frequencyPenalty, token);
+
+            // So a bad report can be explained from the journal.
+            logger.LogInformation("The facts:\n{Facts}\nThe answer:\n{Text}", facts, response.Text);
+            if (response.FinishReason != ChatFinishReason.Length)
+            {
+                return string.IsNullOrWhiteSpace(response.Text) ? new AiAnalysis(null, "empty answer") : new AiAnalysis(response.Text, null);
+            }
+
+            // A part is a sentence or two, far below the limit, so the model was repeating itself.
+            logger.LogWarning(
+                "The answer did not end within {MaxOutputTokens} tokens with a frequency penalty of {FrequencyPenalty}.",
+                settings.MaxOutputTokens,
+                frequencyPenalty);
+        }
+
+        return new AiAnalysis(null, $"the answer did not end within {settings.MaxOutputTokens} tokens");
     }
 
     private async Task<ChatResponse> AskAsync(List<ChatMessage> messages, LlmOptions settings, float frequencyPenalty, CancellationToken token)
@@ -99,45 +115,26 @@ public sealed class AiReportWriter(IChatClient chatClient, IOptions<LlmOptions> 
         return response;
     }
 
-    internal static string BuildInstructions(DateTime from, DateTime to, KeyFacts facts, string? homeDescription)
+    internal static string BuildInstructions(ReportPart part, string? homeDescription)
     {
-        // Only what the facts have: a small model asked for something that is not there, e.g. what is unusual on a usual day, makes it up.
-        string?[] topics =
-        [
-            facts.HasUnusual ? "What is unusual (the lines marked unusual), in your own words with its numbers." : null,
-            facts.HasTemperature ? "The lowest and highest temperature of each place, and the forecast if there is one." : null,
-            // The devices by name, so the model does not look for the voltage or the energy of the temperature sensors.
-            facts.VoltageDevices.Count > 0 ? $"The lowest and highest voltage of {string.Join(", ", facts.VoltageDevices)}, with their times." : null,
-            facts.EnergyReadings.Count > 0 ? $"The energy in kWh and the highest power of each of these, by this name: {string.Join(", ", facts.EnergyReadings)}." : null,
-            facts.HasOffline ? "The offline devices: copy the lines with \"was offline\" or \"were offline\" word for word." : null
-        ];
-        var cover = string.Join("\n", topics.OfType<string>().Select((x, i) => $"{i + 1}. {x}"));
-        if (cover.Length == 0)
-        {
-            cover = "What happened, the most important first.";
-        }
-
         var culture = CultureInfo.CurrentUICulture;
         var language = (culture.IsNeutralCulture || culture.Parent == CultureInfo.InvariantCulture ? culture : culture.Parent).EnglishName;
-        // The month as a word: a small model read 05.12 as the time 05:12.
-        var period = $"{from.ToString("d MMMM HH:mm", CultureInfo.InvariantCulture)} to {to.ToString("d MMMM HH:mm", CultureInfo.InvariantCulture)}";
+        var length = part.Lines.Count == 1 ? "1 to 3 short sentences" : "3 to 5 short sentences";
 
         // Short, concrete rules: a model of about a billion parameters follows them better than explanations,
         // and it invents comparisons, trends and causes unless it is told plainly not to.
+        // Nobody is mentioned: told to write to the owner of the home, it wrote that the owner reported the fact.
         var instructions = $"""
-            You write a short daily report of a smart home for its owner, in {language}.
-            The user message lists facts about the 24 hours from {period}, one per line, as "device › reading: values".
-            The device name says where a reading is from, e.g. Outdoor or Indoor.
+            You write about the last 24 hours in a home, in {language}. The user message has the facts.
 
-            Write one paragraph of 3 to 7 short sentences of plain text. No headings, lists, Markdown, greeting or closing line.
-            Cover, in this order:
-            {cover}
+            Write {length} of plain text. No introduction, headings, lists, Markdown, greeting or closing line.
+            Tell: {part.Topic}
 
             Rules:
-            - Copy every number exactly as written, with the unit written next to it, from the line of the device you name.
-            - Never calculate or compare numbers yourself. Say "higher" or "lower" only where a line says so.
-            - Say each fact once and stop after the last one.
-            - Never guess reasons, give advice or add anything that is not in the facts.
+            - Copy every number, time and date exactly as written, with its unit.
+            - Never calculate or compare numbers yourself. Say "higher" or "lower" only where the fact says so.
+            - Say everything once.
+            - Never guess reasons, give advice or add anything that is not in the user message.
             """;
 
         return string.IsNullOrWhiteSpace(homeDescription) ? instructions : $"{instructions}\nAbout the home: {homeDescription.Trim()}";

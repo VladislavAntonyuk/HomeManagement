@@ -30,6 +30,7 @@ builder.AddDevices();
 builder.AddInternetWatchdog();
 builder.AddLiveCamera();
 builder.AddWorkflow();
+builder.AddTerminal();
 
 builder.Services.AddHttpClient();
 
@@ -64,12 +65,14 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.UseAntiforgery();
+app.UseWebSockets();
 
 app.UseCameras();
 app.MapStaticAssets();
 app.MapLogin();
 app.MapCultureEndpoint();
 app.MapHomeApi();
+app.MapTerminal();
 
 app.MapMcp("/mcp")
     .RequireAuthorization(ApiAuthenticationDefaults.McpPolicyName)

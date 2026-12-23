@@ -33,6 +33,9 @@ systemctl status home-management
 journalctl -u home-management -f
 ```
 
+`install.sh` also adds the polkit rule `/etc/polkit-1/rules.d/50-home-management.rules`, which lets that user reboot and shut down the hub without a password.
+The Reboot and Shut down buttons on the Home page need it.
+
 To run the hub by hand instead, after stopping the service:
 
 ```bash
@@ -74,6 +77,20 @@ The same token goes to `appsettings.Development.json`; then deploy:
 ```
 
 On the iPhone, install the ntfy app, set the default server to `http://192.168.50.151:2586`, sign in as the phone user and subscribe to `home-management`.
+
+## Terminal
+
+The terminal on the Home page is a login shell of the user the service runs as, on a real pseudoterminal ([Porta.Pty](https://github.com/tomlm/Porta.Pty)).
+It behaves as over SSH: `sudo` asks for a password without showing it, and Ctrl+C, colors, `nano` and `htop` work.
+Anyone who can sign in to the hub can use it.
+
+- The browser talks to it over the `/terminal` WebSocket, which needs the sign-in cookie and accepts only the hub's own pages.
+- The shell belongs to the browser tab. It keeps running for 30 minutes without one, so a reload, another page or a locked phone does not interrupt a command.
+- A restart of the hub, a deploy included, ends all sessions.
+- Ctrl+C copies when text is selected and interrupts otherwise; Ctrl+V pastes.
+
+The screen is [xterm.js](https://xtermjs.org) 6.0.0 with addon-fit 0.11.0, copied unchanged from the npm packages `@xterm/xterm` and `@xterm/addon-fit` to `wwwroot/lib/xterm`.
+On Windows, for development, the shell is PowerShell.
 
 ## Cameras
 

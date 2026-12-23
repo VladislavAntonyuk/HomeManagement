@@ -1,0 +1,19 @@
+.terminal {
+    position: relative;
+    flex: 1;
+    min-height: 26rem;
+    border-radius: 12px;
+    overflow: hidden;
+    background: #0d1117;
+    border: 1px solid #30363d;
+}
+
+.terminal:focus-within {
+    border-color: #3fb950;
+}
+
+/* Out of the flow, so the number of rows follows the card's height and never the other way round. */
+.terminal-screen {
+    position: absolute;
+    inset: 0.75rem 0.25rem 0.75rem 0.75rem;
+}

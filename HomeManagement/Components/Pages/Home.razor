@@ -222,14 +222,7 @@
 
         <MudItem xs="12" lg="8">
             <DashboardCard Title="@Strings.Home_Terminal" Icon="@Icons.Material.Filled.Terminal" Accent="Color.Success">
-                <div class="terminal">
-                    <pre class="terminal-output">@(string.IsNullOrEmpty(_terminalOutput) ? Strings.Home_TerminalHint : _terminalOutput)</pre>
-                    <div class="terminal-prompt">
-                        <span class="terminal-sign">$</span>
-                        <input class="terminal-input" @bind="_terminalCommand" @bind:event="oninput" @onkeydown="OnTerminalKeyDown" placeholder="@Strings.Home_EnterCommand" spellcheck="false" autocomplete="off" aria-label="@Strings.Home_Command" />
-                        <MudIconButton Icon="@Icons.Material.Filled.PlayArrow" Color="Color.Success" Size="Size.Small" OnClick="RunTerminalCommand" Disabled="@(_terminalRunning || string.IsNullOrWhiteSpace(_terminalCommand))" aria-label="@Strings.Common_Run" />
-                    </div>
-                </div>
+                <HostTerminal />
             </DashboardCard>
         </MudItem>
     </MudGrid>

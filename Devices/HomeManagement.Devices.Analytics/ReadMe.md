@@ -31,36 +31,40 @@ The module never sends anything anywhere: it only offers values, and workflows d
    It forecasts the next 24 hours of temperatures with Holt's linear trend method; power and motion follow the sun and the people, so they get no forecast.
    The numbers are computed in code, because a small model gets arithmetic wrong.
    After a start that missed the report time, the missed report is written right away.
-4. The model gets the key facts as lines of text (`FactsText`): what is unusual, temperatures with the forecast, the grid voltage, energy and offline devices, in that order.
+4. The model writes the report in parts and gets one fact at a time, as a line of text (`FactsText`): each unusual reading or event, each temperature with its forecast, the grid voltage, each energy, and the offline devices, in that order.
+   A model of about a billion parameters mixes up several facts: on 23 December 2026 it left out the outdoor temperature, did not say that the other one was indoors, and listed a lamp that was away for some hours with the devices that were offline the whole time.
+   The instructions do not mention the owner of the home, because the model then wrote that the owner reported the fact.
+   The facts of one device stay together, where its first one is, e.g. both powers of Bluetti when one of them is unusual.
+   With one fact in a request there is nothing to mix it with, and the instructions name the device and ask only for what the fact has.
+   On a quiet day without such facts, e.g. when only states changed, it gets all the facts at once.
    The lowest and the highest value come in the order they happened, with their dates, because the 24 hours span two days and the model tells them in the order it reads them.
-   Every number has its unit and every value its label, e.g. `highest 98.8%`, because a small model takes a bare number for whatever it is asked about; given raw JSON, it read the outdoor humidity of 98.8 as a temperature of 98.8 °C.
-   A model of about a billion parameters retells its input from top to bottom rather than choosing from it, so it gets only what the report should tell, and its instructions ask only for the kinds of facts the day has and name the devices with a voltage or energy.
-   Offline devices are finished sentences for the model to copy, because it went on with a list of names and called a device that was away for three hours offline the whole time.
+   Every number has its unit and every value its label, e.g. `the highest was 98.8%`, because a small model takes a bare number for whatever it is asked about; given raw JSON, it read the outdoor humidity of 98.8 as a temperature of 98.8 °C.
+   Every fact is written in full sentences, because the model often copies a fact instead of writing its own text, and then it still reads well.
+   The instructions name the offline devices too, because without that it wrote that the entire system was offline.
    Names from JSON are in words, e.g. `DC input power` for `dcInputPower`, because the model drops the others and then two energies of one device look like one.
    Only an unusual reading is compared with the 24 hours before and the usual value.
    The lines are in English, which small models read best; the model writes in the language of `Analytics:Culture`.
    The facts are rounded to the precision of a sensor; technical readings (`Analytics:ReportExcludedProperties`), states that lasted less than 5 minutes and devices offline for less than a minute are left out, and so are readings that did not change in the 24 hours, unless that is unusual.
-5. The model's answer is the report as it is written: no title, no units or facts are added, and nothing is parsed, cleaned or shortened.
+5. The model's answers, a line each, are the report as they are written: no title, no units or facts are added, and nothing is parsed, cleaned or shortened.
    When the model is off there is no report; the history is still recorded.
-   A report is a few sentences, so an answer that reaches `Llm:MaxOutputTokens` is a model repeating itself: it is never a report, and the model is asked once more with `Llm:RetryFrequencyPenalty`.
-   The facts and such answers are in the log of the service.
-   When it fails, e.g. it does not answer in time or repeats itself again, there is no report either: STATUS has the error in `lastAiResult`, and the module tries again in 15 minutes.
+   A part is a sentence or two, so an answer that reaches `Llm:MaxOutputTokens` is a model repeating itself: it is never in a report, and the model is asked once more with `Llm:RetryFrequencyPenalty`.
+   The facts and the answers are in the log of the service.
+   When a part fails, e.g. the model does not answer in time or repeats itself again, there is no report either: STATUS has the error in `lastAiResult`, and the module tries again in 15 minutes.
 6. The report becomes the value of the Report action.
    **Regenerate Report** writes the report of the same 24 hours again.
    The command answers right away and the model writes in the background: STATUS shows `generating`, then the result in `lastAiResult`.
    The current report is kept until the new one is ready, also when the model fails.
    With `Llm:TopK` 1 the same facts and settings give the same text, so a new text needs a changed setting or a new version of the module.
 
-The facts the model gets look like this:
+The facts the model gets, one per request, look like this:
 
 ```text
-• ⚠ unusual; Frigate › Detection: 28 times; usually 0 a day; most at 14:00; camera=garden ×28, label=person ×28
-• Outdoor Temperature And Humidity › temperature: highest 7.08 °C at 20:00 on 6 December, then lowest -16.3 °C at 03:45 on 7 December, average -13.5 °C; forecast for the next 24 h: from -10.1 °C to 2.23 °C, average -6.98 °C
-• Indoor Temperature And Humidity › temperature: highest 14.2 °C at 08:50 on 6 December, then lowest 11.2 °C at 16:35 on 6 December, average 12.7 °C
-• Power Detector › voltage: lowest 187 V at 18:40 on 6 December, then highest 246 V at 03:15 on 7 December, average 228 V
-• Bluetti › AC output power: energy 0.26 kWh; lowest 0 W at 04:30 on 6 December, then highest 31 W at 18:50 on 6 December, average 11.6 W
-• Dehumidifier was offline for 3 h 10 min in 1 outage and online the rest of the time.
-• Fridge and Boiler were offline the whole time.
+Frigate Detection was unusual. Frigate Detection happened 28 times, most of them after 14:00. The usual number is 0 a day. The most frequent values were camera garden (28 times), label person (28 times).
+The highest Outdoor Temperature And Humidity temperature was 7.08 °C at 20:00 on 6 December, and the lowest was -16.3 °C at 03:45 on 7 December, with an average of -13.5 °C. The forecast for the next 24 hours is from -10.1 °C to 2.23 °C, with an average of -6.98 °C.
+The lowest Power Detector voltage was 187 V at 18:40 on 6 December, and the highest was 246 V at 03:15 on 7 December, with an average of 228 V.
+The energy of Bluetti AC output power was 0.26 kWh. The lowest Bluetti AC output power was 0 W at 04:30 on 6 December, and the highest was 31 W at 18:50 on 6 December, with an average of 11.6 W.
+Dehumidifier was offline for 3 h 10 min in 1 outage and online the rest of the time.
+Fridge and Boiler were offline for all 24 hours.
 ```
 
 ## History for AI agents
@@ -76,7 +80,7 @@ Readings are written once a minute, so the latest minute is not in it yet.
 
 A workflow on the hub sends the report, like any other device value:
 
-- Trigger: **Time of day** when you wake up, e.g. 07:00; any time after 04:05 works, because the report is written at `Analytics:ReportTime` and the model takes about a minute.
+- Trigger: **Time of day** when you wake up, e.g. 07:00; any time after 04:15 works, because the report is written at `Analytics:ReportTime` and the model takes a few minutes.
 - Step 1: **Run device action** **Analytics › Report**, which returns the latest report.
 - Step 2: **Notify** with the message `{LastStep.Message}`; the report has no title or date unless the model writes one, so add them to the message if wanted.
 
@@ -100,14 +104,14 @@ The comparison with earlier days, unusual values and the forecast need at least 
 - `Llm:MemoryReserveMb`: memory left for the rest of the board while the model is loaded, 300 MB by default.
 - `Llm:HomeDescription`: what the model should know about the home, e.g. `Bluetti is a solar battery; the boiler heats water`.
 - `Llm:Enabled`: `false` writes no reports and only records the history.
-- `Llm:MaxOutputTokens`: the longest answer, 800 tokens, about the 4096 characters of a Telegram message; an answer that reaches it is not a report.
+- `Llm:MaxOutputTokens`: the longest answer about one part of the report, 300 tokens; an answer that reaches it is not a report.
 - `Llm:RetryFrequencyPenalty`: the frequency penalty of the second attempt after such an answer, 0.3 by default.
 - `Llm:TopK`, `Llm:TopP`, `Llm:Temperature`, `Llm:RepeatPenalty`, `Llm:PresencePenalty`, `Llm:FrequencyPenalty`: the sampling, see below.
 
 ### Sampling
 
 The defaults were chosen for Qwen3.5-0.8B in December 2026 by writing 36 reports per setting from the facts of three days with llama.cpp and checking each one for invented numbers, numbers of another device or place, repeated sentences and how many key facts it mentions.
-That was measured with the key facts as text lines, the input the model gets now:
+That was measured with all the key facts in one request; one fact per request was not measured:
 
 - `TopK` 1, i.e. always the most likely token, copies the numbers most faithfully and attaches them to the right device.
 - `PresencePenalty` 0.5 keeps it from repeating a sentence until the output limit; without it about one report in five did.
@@ -123,7 +127,7 @@ LFM2.5-1.2B Instruct and Thinking and DeepSeek-R1-Distill-Qwen-1.5B did worse: t
 ## Language model on the NPU
 
 The hub board, an Orange Pi 5 Pro, has 4 GB of RAM, and Frigate and the hub use about half of it.
-So the module loads the model only to write a report and releases it right after, a few minutes a day; there is no model server running all day.
+So the module loads the model only to write a report and releases it right after, for each part of the report, a few minutes a day; there is no model server running all day.
 It calls the RKLLM runtime 1.3.1 (`librkllmrt.so`) directly, with the structs of its `rkllm.h`; another runtime version needs them checked, because the structs change between versions.
 
 `llm/setup-llm.sh` downloads into `~/rkllm`:

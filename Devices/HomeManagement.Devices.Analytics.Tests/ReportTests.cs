@@ -47,23 +47,63 @@ public sealed class ReportTests : IDisposable
     public void Dispose() => CultureInfo.CurrentUICulture = _uiCulture;
 
     [Fact]
-    public void Key_HasOnlyWhatTheReportTells_InItsOrder_WithUnits()
+    public void Parts_HaveOneFactEach_InTheOrderOfTheReport_WithUnits()
     {
-        var keyFacts = FactsText.Key(Facts);
-
         Assert.Equal(
             [
-                "⚠ unusual; Frigate › Detection: 28 times; usually 0 a day; most at 14:00; label=person ×28",
-                "Outdoor › temperature: lowest -6.93 °C at 08:05 on 3 December, then highest -2.1 °C at 14:25 on 3 December, average -3.41 °C; forecast for the next 24 h: from -3.32 °C to 2.6 °C, average -0.28 °C",
-                "Power Detector › voltage: lowest 187 V at 18:40 on 3 December, then highest 246 V at 03:15 on 4 December, average 228 V",
-                "Bluetti › DC input power: energy 0.85 kWh; highest 370 W at 09:55 on 3 December, then lowest 0 W at 15:25 on 3 December, average 47.7 W; data for 50% of the 24 h",
+                "Frigate Detection was unusual. Frigate Detection happened 28 times, most of them after 14:00. The usual number is 0 a day. The most frequent values were label person (28 times).",
+                "The lowest Outdoor temperature was -6.93 °C at 08:05 on 3 December, and the highest was -2.1 °C at 14:25 on 3 December, with an average of -3.41 °C. The forecast for the next 24 hours is from -3.32 °C to 2.6 °C, with an average of -0.28 °C.",
+                "The lowest Power Detector voltage was 187 V at 18:40 on 3 December, and the highest was 246 V at 03:15 on 4 December, with an average of 228 V.",
+                "The energy of Bluetti DC input power was 0.85 kWh. The highest Bluetti DC input power was 370 W at 09:55 on 3 December, and the lowest was 0 W at 15:25 on 3 December, with an average of 47.7 W. There was data for 50% of the 24 hours.",
                 "Dehumidifier was offline for 3 h 10 min in 2 outages and online the rest of the time.",
-                "Fridge and Boiler were offline the whole time."
+                "Fridge and Boiler were offline for all 24 hours."
             ],
-            keyFacts.Lines);
-        Assert.True(keyFacts is { HasUnusual: true, HasTemperature: true, HasOffline: true });
-        Assert.Equal(["Power Detector"], keyFacts.VoltageDevices);
-        Assert.Equal(["Bluetti DC input power"], keyFacts.EnergyReadings);
+            FactsText.Parts(Facts).Select(x => Assert.Single(x.Lines)));
+    }
+
+    [Fact]
+    public void Parts_NameTheDevice_AndAskOnlyForWhatTheFactHas()
+        => Assert.Equal(
+            [
+                "That this is unusual for Frigate, how many times it happened and how many are usual.",
+                "the lowest and the highest value with their times, the forecast of Outdoor temperature.",
+                "the lowest and the highest value with their times of Power Detector voltage.",
+                "the energy in kWh, the lowest and the highest value with their times of Bluetti DC input power.",
+                "The same sentence, word for word. Name Dehumidifier.",
+                "The same sentence, word for word. Name Fridge and Boiler."
+            ],
+            FactsText.Parts(Facts).Select(x => x.Topic));
+
+    [Fact]
+    public void Parts_OfOneDevice_StayTogether()
+    {
+        var output = Facts.Series.Single(x => x.Name == "dcInputPower") with
+        {
+            Name = "acOutputPower",
+            Deviations = [new Deviation(new TimeOnly(20, 0), 1753, 18.4, true)]
+        };
+        var facts = Facts with
+        {
+            Series = [.. Facts.Series, output],
+            Events = [],
+            Presence = [.. Facts.Presence, new PresenceFacts("Bluetti", TimeSpan.FromHours(2), 1, false)]
+        };
+
+        // The unusual output is first, and the usual input and the outage follow it, before the temperature.
+        var lines = FactsText.Parts(facts).Select(x => x.Lines[0]).ToList();
+        Assert.StartsWith("Bluetti AC output power was unusual.", lines[0]);
+        Assert.StartsWith("The energy of Bluetti DC input power", lines[1]);
+        Assert.StartsWith("Bluetti was offline for 2 h", lines[2]);
+        Assert.StartsWith("The lowest Outdoor temperature", lines[3]);
+        Assert.DoesNotContain(lines.Skip(3), x => x.Contains("Bluetti"));
+    }
+
+    [Fact]
+    public void Parts_QuietDay_HaveAllTheFactsInOne()
+    {
+        var quiet = Facts with { Series = [], Events = [], Presence = [] };
+
+        Assert.Equal(FactsText.All(quiet), Assert.Single(FactsText.Parts(quiet)).Lines);
     }
 
     [Theory]
@@ -79,37 +119,58 @@ public sealed class ReportTests : IDisposable
     public void All_HasEveryFact()
         => Assert.Equal(
             [
-                "Outdoor › temperature: lowest -6.93 °C at 08:05 on 3 December, then highest -2.1 °C at 14:25 on 3 December, average -3.41 °C; forecast for the next 24 h: from -3.32 °C to 2.6 °C, average -0.28 °C",
-                "Outdoor › humidity: lowest 80.3% at 14:00 on 3 December, then highest 98.8% at 06:35 on 4 December, average 91.5%",
-                "Bluetti › DC input power: energy 0.85 kWh; highest 370 W at 09:55 on 3 December, then lowest 0 W at 15:25 on 3 December, average 47.7 W; data for 50% of the 24 h",
-                "Power Detector › voltage: lowest 187 V at 18:40 on 3 December, then highest 246 V at 03:15 on 4 December, average 228 V",
-                "Bluetti › AC input power: energy 0 kWh; lowest 0 W at 08:00 on 3 December, then highest 3 W at 09:00 on 3 December, average 0 W",
-                "LiveCamera › Get Motion: active 5% of the time",
-                "⚠ unusual; Frigate › Detection: 28 times; usually 0 a day; most at 14:00; label=person ×28",
-                "Doorbell › Ring: 2 times; usually 2 a day; most at 09:00",
+                "The lowest Outdoor temperature was -6.93 °C at 08:05 on 3 December, and the highest was -2.1 °C at 14:25 on 3 December, with an average of -3.41 °C. The forecast for the next 24 hours is from -3.32 °C to 2.6 °C, with an average of -0.28 °C.",
+                "The lowest Outdoor humidity was 80.3% at 14:00 on 3 December, and the highest was 98.8% at 06:35 on 4 December, with an average of 91.5%.",
+                "The energy of Bluetti DC input power was 0.85 kWh. The highest Bluetti DC input power was 370 W at 09:55 on 3 December, and the lowest was 0 W at 15:25 on 3 December, with an average of 47.7 W. There was data for 50% of the 24 hours.",
+                "The lowest Power Detector voltage was 187 V at 18:40 on 3 December, and the highest was 246 V at 03:15 on 4 December, with an average of 228 V.",
+                "The energy of Bluetti AC input power was 0 kWh. The lowest Bluetti AC input power was 0 W at 08:00 on 3 December, and the highest was 3 W at 09:00 on 3 December, with an average of 0 W.",
+                "LiveCamera Get Motion was active 5% of the time.",
+                "Frigate Detection was unusual. Frigate Detection happened 28 times, most of them after 14:00. The usual number is 0 a day. The most frequent values were label person (28 times).",
+                "Doorbell Ring happened 2 times, most of them after 09:00. The usual number is 2 a day.",
                 "Dehumidifier was offline for 3 h 10 min in 2 outages and online the rest of the time.",
                 "Lamp was offline for 20 min in 1 outage and online the rest of the time.",
-                "Fridge and Boiler were offline the whole time.",
-                "Bluetti › charging: 38 changes; false 18 h 9 min, true 5 h 51 min"
+                "Fridge and Boiler were offline for all 24 hours.",
+                "Bluetti charging changed 38 times: false for 18 h 9 min, true for 5 h 51 min."
             ],
             FactsText.All(Facts));
 
     [Fact]
-    public async Task WriteAsync_GivesTheLines_AndReturnsTheAnswerAsItIs()
+    public async Task WriteAsync_ReturnsTheAnswersAsTheyAre_InOrder()
     {
-        const string answer = "  **28** people in the garden.\n- Fridge offline.  ";
-        var client = new RecordingClient(answer);
+        const string first = "  **28** people in the garden.\n- Fridge offline.  ";
+        var client = new RecordingClient(Answer(first), Answer("Second."));
 
-        var analysis = await Writer(client).WriteAsync(From, To, new KeyFacts(["a", "b"], false, true, [], [], false), CancellationToken.None);
+        var analysis = await Writer(client).WriteAsync([new ReportPart("one", ["a", "b"]), new ReportPart("two", ["c"])], CancellationToken.None);
 
-        Assert.Equal(new AiAnalysis(answer, null), analysis);
-        Assert.Equal("• a\n• b", client.Messages[1].Text);
+        Assert.Equal(new AiAnalysis($"{first}\nSecond.", null), analysis);
+        Assert.Equal(["a\nb", "c"], client.Messages.Where(x => x.Role == ChatRole.User).Select(x => x.Text));
+    }
+
+    [Fact]
+    public async Task WriteAsync_OnePartFails_IsNotAReport()
+    {
+        var analysis = await Writer(new RecordingClient(Answer("First."), Answer(" "))).WriteAsync(FactsText.Parts(Facts), CancellationToken.None);
+
+        Assert.Equal(new AiAnalysis(null, "empty answer"), analysis);
+    }
+
+    // On 23 December 2026 the model left out the outdoor temperature and called a lamp that was away for some hours offline like the others.
+    [Fact]
+    public async Task WriteAsync_AsksAboutOneFactAtATime_SoTheModelCannotMixThem()
+    {
+        var client = new RecordingClient("text");
+
+        await Writer(client).WriteAsync(FactsText.Parts(Facts), CancellationToken.None);
+
+        var requests = client.Messages.Chunk(2).Select(x => $"{x[0].Text}\n{x[1].Text}").ToList();
+        Assert.All(requests, x => Assert.Single(new[] { "Outdoor", "Power Detector", "Bluetti", "Frigate", "Dehumidifier", "Fridge" }, x.Contains));
+        Assert.Equal(6, requests.Count);
     }
 
     [Fact]
     public async Task WriteAsync_EmptyAnswer_IsAnError()
     {
-        var analysis = await Writer(new RecordingClient(" ")).WriteAsync(From, To, FactsText.Key(Facts), CancellationToken.None);
+        var analysis = await Writer(new RecordingClient(" ")).WriteAsync(FactsText.Parts(Facts), CancellationToken.None);
 
         Assert.Equal(new AiAnalysis(null, "empty answer"), analysis);
     }
@@ -119,7 +180,7 @@ public sealed class ReportTests : IDisposable
     {
         var client = new RecordingClient(Loop, Loop);
 
-        var analysis = await Writer(client).WriteAsync(From, To, FactsText.Key(Facts), CancellationToken.None);
+        var analysis = await Writer(client).WriteAsync(FactsText.Parts(Facts), CancellationToken.None);
 
         Assert.Null(analysis.Text);
         Assert.Contains("did not end", analysis.Error);
@@ -131,25 +192,25 @@ public sealed class ReportTests : IDisposable
         var client = new RecordingClient(Loop, Answer("The report."));
         var options = new LlmOptions();
 
-        var analysis = await Writer(client, options).WriteAsync(From, To, FactsText.Key(Facts), CancellationToken.None);
+        var analysis = await Writer(client, options).WriteAsync([new ReportPart("one", ["a"])], CancellationToken.None);
 
         Assert.Equal(new AiAnalysis("The report.", null), analysis);
         Assert.Equal([options.FrequencyPenalty, options.RetryFrequencyPenalty], client.Options.Select(x => x.FrequencyPenalty!.Value));
     }
 
     [Fact]
-    public void Key_Deviations_TellThePeakAndTheDrop()
+    public void Parts_Deviations_TellThePeakAndTheDrop()
     {
         var series = Facts.Series.Single(x => x.Name == "voltage") with
         {
             Deviations = [new Deviation(new TimeOnly(3, 15), 246, 232, true), new Deviation(new TimeOnly(18, 40), 187, 225, false)]
         };
 
-        var line = FactsText.Key(Facts with { Series = [series] }).Lines[0];
+        var line = FactsText.Parts(Facts with { Series = [series] })[0].Lines[0];
 
-        Assert.StartsWith("⚠ unusual; Power Detector › voltage: lowest 187 V", line);
-        Assert.Contains("lower than the previous 24 h (229 V)", line);
-        Assert.EndsWith("at 03:15 a peak of 246 V, usually up to 232 V at that hour; at 18:40 a drop to 187 V, usually down to 225 V at that hour", line);
+        Assert.StartsWith("Power Detector voltage was unusual. The lowest Power Detector voltage was 187 V", line);
+        Assert.Contains("The average was lower than in the previous 24 hours, 229 V.", line);
+        Assert.EndsWith("At 03:15 there was a peak of 246 V, while the usual highest at that hour is 232 V. At 18:40 there was a drop to 187 V, while the usual lowest at that hour is 225 V.", line);
     }
 
     [Fact]
@@ -157,47 +218,26 @@ public sealed class ReportTests : IDisposable
     {
         var client = new RecordingClient("text");
 
-        var analysis = await Writer(client, new LlmOptions { Enabled = false }).WriteAsync(From, To, FactsText.Key(Facts), CancellationToken.None);
+        var analysis = await Writer(client, new LlmOptions { Enabled = false }).WriteAsync(FactsText.Parts(Facts), CancellationToken.None);
 
         Assert.Null(analysis.Text);
         Assert.Empty(client.Messages);
-    }
-
-    [Fact]
-    public void BuildInstructions_AsksOnlyForWhatTheFactsHave()
-    {
-        var instructions = AiReportWriter.BuildInstructions(From, To, new KeyFacts(["a"], false, true, [], [], true), null);
-
-        Assert.Contains("1. The lowest and highest temperature", instructions);
-        Assert.Contains("2. The offline devices: copy the lines", instructions);
-        Assert.DoesNotContain("unusual", instructions);
-        Assert.DoesNotContain("kWh", instructions);
-        Assert.DoesNotContain("voltage", instructions);
-    }
-
-    [Fact]
-    public void BuildInstructions_NamesTheDevicesWithVoltageAndEnergy()
-    {
-        var instructions = AiReportWriter.BuildInstructions(From, To, FactsText.Key(Facts), null);
-
-        Assert.Contains("3. The lowest and highest voltage of Power Detector, with their times.", instructions);
-        Assert.Contains("4. The energy in kWh and the highest power of each of these, by this name: Bluetti DC input power.", instructions);
-        // Names of offline devices here made the model mix them up.
-        Assert.DoesNotContain("Fridge", instructions);
     }
 
     [Theory]
     [InlineData("en-US", "English")]
     [InlineData("uk-UA", "Ukrainian")]
     [InlineData("uk", "Ukrainian")]
-    public void BuildInstructions_HasTheLanguageAndThePeriod(string culture, string language)
+    public void BuildInstructions_HasTheLanguageAndTheTopic(string culture, string language)
     {
         CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(culture);
 
-        var instructions = AiReportWriter.BuildInstructions(From, To, FactsText.Key(Facts), null);
+        var instructions = AiReportWriter.BuildInstructions(new ReportPart("the topic", ["a"]), null);
 
         Assert.Contains($"in {language}.", instructions);
-        Assert.Contains("from 3 December 08:00 to 4 December 08:00", instructions);
+        Assert.Contains("Tell: the topic", instructions);
+        // Told to write to the owner, the model wrote "The owner of the smart home reported that".
+        Assert.DoesNotContain("owner", instructions);
     }
 
     // What Qwen3.5-0.8B did on 22 December 2026: two sentences over and over until the token limit cut the last one.
@@ -227,7 +267,7 @@ public sealed class ReportTests : IDisposable
         {
             Messages.AddRange(messages);
             Options.Add(options!);
-            return Task.FromResult(answers[Options.Count - 1]);
+            return Task.FromResult(answers[Math.Min(Options.Count, answers.Length) - 1]);
         }
 
         public IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)

@@ -267,9 +267,6 @@
   <data name="Home_Cache" xml:space="preserve">
     <value>Cache</value>
   </data>
-  <data name="Home_Command" xml:space="preserve">
-    <value>Command</value>
-  </data>
   <data name="Home_CommandTimeout" xml:space="preserve">
     <value>The command did not finish within {0} seconds.</value>
   </data>
@@ -287,9 +284,6 @@
   </data>
   <data name="Home_DevicesOnline" xml:space="preserve">
     <value>{0} / {1} online</value>
-  </data>
-  <data name="Home_EnterCommand" xml:space="preserve">
-    <value>Enter command...</value>
   </data>
   <data name="Home_FreeOf" xml:space="preserve">
     <value>{0} free of {1} · {2}</value>
@@ -372,6 +366,9 @@
   <data name="Home_RebootRouterMessage" xml:space="preserve">
     <value>Reboot the router? The network will be unavailable for a few minutes.</value>
   </data>
+  <data name="Home_RebootServerFailed" xml:space="preserve">
+    <value>Error rebooting server: {0}</value>
+  </data>
   <data name="Home_RebootServerMessage" xml:space="preserve">
     <value>Reboot the Home Management server?</value>
   </data>
@@ -395,6 +392,9 @@
   </data>
   <data name="Home_ShutDown" xml:space="preserve">
     <value>Shut down</value>
+  </data>
+  <data name="Home_ShutDownFailed" xml:space="preserve">
+    <value>Error shutting down server: {0}</value>
   </data>
   <data name="Home_ShutDownMessage" xml:space="preserve">
     <value>Shut down the Home Management server? It has to be powered on manually.</value>
@@ -422,9 +422,6 @@
   </data>
   <data name="Home_Terminal" xml:space="preserve">
     <value>Terminal</value>
-  </data>
-  <data name="Home_TerminalHint" xml:space="preserve">
-    <value>Run a command on the hub, e.g. uptime or docker ps.</value>
   </data>
   <data name="Home_Threads" xml:space="preserve">
     <value>{0} · {1} threads</value>
@@ -668,6 +665,18 @@
   </data>
   <data name="StepKind_Notify" xml:space="preserve">
     <value>Send notification</value>
+  </data>
+  <data name="Terminal_Ended" xml:space="preserve">
+    <value>The session has ended. Press Enter to start a new one.</value>
+  </data>
+  <data name="Terminal_Input" xml:space="preserve">
+    <value>Terminal input</value>
+  </data>
+  <data name="Terminal_Reconnecting" xml:space="preserve">
+    <value>Connection lost, reconnecting...</value>
+  </data>
+  <data name="Terminal_TakenOver" xml:space="preserve">
+    <value>The session is open in another window. Press Enter to continue here.</value>
   </data>
   <data name="TimeReference_Fixed" xml:space="preserve">
     <value>Fixed</value>

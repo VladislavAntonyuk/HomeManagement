@@ -141,7 +141,7 @@ public partial class Home(
         _ => Strings.Home_Network
     };
 
-    // A command that never ends, e.g. "top", must not block the page.
+    // A command that does not finish must not block the page.
     private static readonly TimeSpan CommandTimeout = TimeSpan.FromSeconds(30);
 
     private static async Task<(bool IsSuccess, string Output)> RunCommandAsync(string fileName, params string[] arguments)
@@ -176,8 +176,7 @@ public partial class Home(
             return;
         }
 
-        Process.StartAndForget("reboot");
-        snackbar.Add(Strings.Home_Rebooting, Severity.Success);
+        await RunPowerCommandAsync("reboot", Strings.Home_Rebooting, Strings.Home_RebootServerFailed);
     }
 
     private async Task Shutdown()
@@ -187,42 +186,15 @@ public partial class Home(
             return;
         }
 
-        Process.StartAndForget("poweroff");
-        snackbar.Add(Strings.Home_ShuttingDown, Severity.Success);
+        await RunPowerCommandAsync("poweroff", Strings.Home_ShuttingDown, Strings.Home_ShutDownFailed);
     }
 
-    private string _terminalCommand = string.Empty;
-    private string _terminalOutput = string.Empty;
-    private bool _terminalRunning;
-
-    private async Task RunTerminalCommand()
+    // The command only requests the action and exits, so its result tells whether the system accepted it,
+    // e.g. the service user may lack the permission.
+    private async Task RunPowerCommandAsync(string command, string successMessage, string failureFormat)
     {
-        if (_terminalRunning || string.IsNullOrWhiteSpace(_terminalCommand))
-        {
-            return;
-        }
-
-        var command = _terminalCommand;
-        _terminalRunning = true;
-        _terminalOutput = $"$ {command}{Environment.NewLine}{Strings.Common_Running}";
-        try
-        {
-            var (_, output) = await RunCommandAsync("/bin/bash", "-lc", command);
-            _terminalOutput = $"$ {command}{Environment.NewLine}{output}";
-            _terminalCommand = string.Empty;
-        }
-        finally
-        {
-            _terminalRunning = false;
-        }
-    }
-
-    private async Task OnTerminalKeyDown(KeyboardEventArgs e)
-    {
-        if (e.Key == "Enter")
-        {
-            await RunTerminalCommand();
-        }
+        var (isSuccess, output) = await RunCommandAsync(command);
+        snackbar.Add(isSuccess ? successMessage : string.Format(failureFormat, output), isSuccess ? Severity.Success : Severity.Error);
     }
 
     private async Task RebootRouter()

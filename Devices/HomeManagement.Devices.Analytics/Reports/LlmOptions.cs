@@ -38,7 +38,7 @@ public sealed class LlmOptions
     public string RuntimeLibrary { get; set; } = "~/rkllm/librkllmrt.so";
 
     /// <summary>
-    /// Tokens of the prompt and the answer together. The prompt and the key facts take about 1100, all the facts up to about 2000, the answer up to <see cref="MaxOutputTokens"/>.
+    /// Tokens of the prompt and the answer together. The prompt with one fact takes a few hundred, with all the facts of a quiet day up to about 2000, the answer up to <see cref="MaxOutputTokens"/>.
     /// </summary>
     public int MaxContextLength { get; set; } = 4096;
 
@@ -68,15 +68,14 @@ public sealed class LlmOptions
     public string ApiKey { get; set; } = "local";
 
     /// <summary>
-    /// The NPU writes a few tokens a second and has to load the model first.
+    /// For all the parts of a report. The NPU writes a few tokens a second and has to load the model for each part.
     /// </summary>
     public int TimeoutMinutes { get; set; } = 15;
 
     /// <summary>
-    /// The longest answer. English takes about 4.5 characters a token, so 800 tokens stay within the 4096 characters of a Telegram message with its title.
-    /// A report is much shorter; an answer that reaches the limit is a loop and never becomes a report.
+    /// The longest answer about one part of the report, which is a sentence or two; an answer that reaches the limit is a loop and never becomes a report.
     /// </summary>
-    public int MaxOutputTokens { get; set; } = 800;
+    public int MaxOutputTokens { get; set; } = 300;
 
     // The sampling below was chosen for Qwen3.5-0.8B by comparing reports of several days, see the ReadMe.
 

@@ -99,14 +99,8 @@ public sealed record PresenceFacts(string Device, TimeSpan Offline, int Outages,
 }
 
 /// <summary>
-/// The lines the language model writes the report from, and which kinds of them there are, so its instructions ask only for what is there.
+/// A part of the report the language model writes on its own, knowing nothing of the others: usually one fact.
 /// </summary>
-/// <param name="VoltageDevices">The devices with a voltage line.</param>
-/// <param name="EnergyReadings">The readings with an energy line, with their devices, e.g. Bluetti DC input power.</param>
-public sealed record KeyFacts(
-    IReadOnlyList<string> Lines,
-    bool HasUnusual,
-    bool HasTemperature,
-    IReadOnlyList<string> VoltageDevices,
-    IReadOnlyList<string> EnergyReadings,
-    bool HasOffline);
+/// <param name="Topic">What to tell, as an instruction for the model.</param>
+/// <param name="Lines">The facts, see FactsText.</param>
+public sealed record ReportPart(string Topic, IReadOnlyList<string> Lines);
