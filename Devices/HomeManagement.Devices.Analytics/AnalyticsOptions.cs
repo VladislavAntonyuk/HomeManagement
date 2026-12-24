@@ -48,10 +48,10 @@ public sealed class AnalyticsOptions
     /// <summary>
     /// Readings that are recorded for the history but left out of the report, because they are technical details
     /// that would only distract the small language model, e.g. the voltage of a solar panel or of an inverter. The grid voltage is in the report.
-    /// The power of each solar input is left out too: dcInputPower is their sum.
+    /// The power of each solar input is left out too: dcInputPower is their sum. So is energy, a total that only grows: the report has the energy of the day from the power.
     /// A name matches the end of a JSON path, e.g. current matches solar1.current and acInputCurrent.
     /// </summary>
-    public string[] ReportExcludedProperties { get; set; } = ["solar1.power", "solar2.power", "solar1.voltage", "solar2.voltage", "acOutputVoltage", "current", "timeRemainingSeconds"];
+    public string[] ReportExcludedProperties { get; set; } = ["solar1.power", "solar2.power", "solar1.voltage", "solar2.voltage", "acOutputVoltage", "current", "energy", "timeRemainingSeconds"];
 
     /// <summary>
     /// MQTT client id the module reads the telemetry of all devices with. It must differ from the device id.

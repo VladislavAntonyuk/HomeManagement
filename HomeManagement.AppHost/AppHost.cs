@@ -17,7 +17,7 @@ builder.AddDotnetProject("homemanagement-devices-processdevice", "../Devices/Hom
     .WithExplicitStart()
     .WaitFor(hub);
 
-builder.AddDotnetProject("homemanagement-devices-tuyaplug", "../Devices/HomeManagement.Devices.TuyaPlug/HomeManagement.Devices.TuyaPlug.csproj")
+builder.AddDotnetProject("homemanagement-devices-matterplug", "../Devices/HomeManagement.Devices.MatterPlug/HomeManagement.Devices.MatterPlug.csproj")
     .WithReference(mqtt)
     .WithExplicitStart()
     .WaitFor(hub);

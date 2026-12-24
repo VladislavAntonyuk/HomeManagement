@@ -6,10 +6,11 @@
     <Project Path="Devices/HomeManagement.Devices.Fridge/HomeManagement.Devices.Fridge.csproj" Type="11a8dd76-328b-46df-9f39-f559912d0360" Id="a490034d-5223-4d95-99fa-ab341aff7443">
       <Deploy />
     </Project>
+    <Project Path="Devices/HomeManagement.Devices.MatterPlug/HomeManagement.Devices.MatterPlug.csproj" />
+    <Project Path="Devices/HomeManagement.Devices.MatterPlug.Tests/HomeManagement.Devices.MatterPlug.Tests.csproj" />
     <Project Path="Devices/HomeManagement.Devices.ProcessDevice/HomeManagement.Devices.ProcessDevice.csproj" Id="8e7fa9c3-22c2-45e5-bd56-b3b8937f5eb6" />
     <Project Path="Devices/HomeManagement.Devices.Tuya/HomeManagement.Devices.Tuya.csproj" />
     <Project Path="Devices/HomeManagement.Devices.TuyaDehumidifier/HomeManagement.Devices.TuyaDehumidifier.csproj" />
-    <Project Path="Devices/HomeManagement.Devices.TuyaPlug/HomeManagement.Devices.TuyaPlug.csproj" />
   </Folder>
   <Folder Name="/Devices/BluetoothGpioController/">
     <File Path="Devices/BluetoothGpioController/README.md" />

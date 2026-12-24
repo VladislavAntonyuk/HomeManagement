@@ -111,7 +111,7 @@ public class DailyAnalyzerTests
     [Fact]
     public void Analyze_DefaultOptions_ReportTheGridVoltageOnly()
     {
-        string[] keys = ["status.voltage", "status.acInputVoltage", "status.acOutputVoltage", "status.solar1.voltage", "status.solar2.voltage", "status.solar1.current", "status.solar1.power", "status.solar2.power"];
+        string[] keys = ["status.voltage", "status.acInputVoltage", "status.acOutputVoltage", "status.solar1.voltage", "status.solar2.voltage", "status.solar1.current", "status.solar1.power", "status.solar2.power", "status.energy"];
         var buckets = keys.SelectMany(x => DayOf(Day, hour => 220 + hour, series: x, deviceId: "bluetti")).ToList();
 
         var series = DailyAnalyzer.Analyze(Input(buckets), Flattener, new AnalyticsOptions().ReportExcludedProperties).Series;

@@ -1,6 +1,6 @@
 # HomeManagement.Devices.Tuya
 
-The connection to a Tuya Wi-Fi device on the local network, shared by the [plug](../HomeManagement.Devices.TuyaPlug/ReadMe.md) and [dehumidifier](../HomeManagement.Devices.TuyaDehumidifier/ReadMe.md) agents.
+The connection to a Tuya Wi-Fi device on the local network, used by the [dehumidifier](../HomeManagement.Devices.TuyaDehumidifier/ReadMe.md) agent.
 It talks to the device on TCP port 6668, without the Tuya cloud.
 The [TuyaLan](https://github.com/puneet-swarup/tuya-lan-sdk) library does the Tuya local protocol: frames, encryption and the session key, for the protocol versions 3.3, 3.4 and 3.5.
 `TuyaDevice` manages the connection with it.

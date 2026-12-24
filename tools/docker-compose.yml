@@ -71,3 +71,21 @@ services:
       timeout: 10s
       retries: 3
       start_period: 40s
+
+  # Controls Matter devices for their agents, see Devices/HomeManagement.Devices.MatterPlug/ReadMe.md.
+  matter-server:
+    image: ghcr.io/matter-js/matterjs-server:1
+    container_name: matter-server
+    restart: unless-stopped
+    read_only: true
+    # Matter finds devices with mDNS and IPv6 on the LAN, which a bridge network does not pass on.
+    network_mode: host
+    environment:
+      # Its API has no login, so only this machine may use it.
+      LISTEN_ADDRESS: 127.0.0.1
+      DEFAULT_FABRIC_LABEL: Home Management
+      DISABLE_OTA: "true"
+      DISABLE_THREAD_DIAGNOSTICS: "true"
+    volumes:
+      # Holds the keys of the paired devices: without them every device must be paired again.
+      - /home/vladislav/Projects/matter-server:/data

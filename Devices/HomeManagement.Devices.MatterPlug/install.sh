@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Installs the Tuya plug device from ~/Projects/HomeManagement.Devices.TuyaPlug.new as a systemd service.
+# Installs the Matter plug device from ~/Projects/HomeManagement.Devices.MatterPlug.new as a systemd service.
 # Run on the target by deploy.ps1. It is idempotent.
 set -euo pipefail
 
-name=HomeManagement.Devices.TuyaPlug
-service=home-management-tuya-plug
+name=HomeManagement.Devices.MatterPlug
+service=home-management-matter-plug
 target="$HOME/Projects/$name"
 staging="$target.new"
 
@@ -13,12 +13,16 @@ if [ ! -x "$dotnet_path" ]; then
     dotnet_path="$(command -v dotnet)"
 fi
 
-# The local key of the Tuya device is readable only by the service user.
-chmod 600 "$staging/appsettings.json"
+# The Tuya plug agent it replaced has the same device id, and two agents with one id keep disconnecting each other from the broker.
+replaced=home-management-tuya-plug
+if [ -f "/etc/systemd/system/$replaced.service" ]; then
+    sudo systemctl disable --now "$replaced"
+    sudo rm "/etc/systemd/system/$replaced.service"
+fi
 
 sudo tee "/etc/systemd/system/$service.service" > /dev/null <<EOF
 [Unit]
-Description=Home Management Tuya plug device
+Description=Home Management Matter plug device
 After=network-online.target
 Wants=network-online.target
 

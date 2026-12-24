@@ -365,7 +365,6 @@ FodyWeavers.xsd
 
 home_management.db*
 /HomeManagement/appsettings.Development.json
-/Devices/HomeManagement.Devices.TuyaPlug/appsettings.Development.json
 /Devices/HomeManagement.Devices.TuyaDehumidifier/appsettings.Development.json
 
 # ESP8266 and ESP32 sketch secrets (WiFi credentials, etc.) - keep Config.h.example tracked instead

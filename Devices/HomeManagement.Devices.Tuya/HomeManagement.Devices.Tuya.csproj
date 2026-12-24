@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-	<!-- Connection to a Tuya device on the local network, through TuyaLan, shared by the Tuya device agents. -->
+	<!-- Connection to a Tuya device on the local network, through TuyaLan, for the Tuya device agents. -->
 	<PropertyGroup>
 		<TargetFramework>net11.0</TargetFramework>
 		<Nullable>enable</Nullable>
