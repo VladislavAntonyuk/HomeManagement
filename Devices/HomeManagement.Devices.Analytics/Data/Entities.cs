@@ -34,6 +34,34 @@ public sealed class NumericBucket
 }
 
 /// <summary>
+/// The numeric readings of one series in a UTC hour: the sum of its <see cref="NumericBucket"/>s.
+/// The history of weeks and months is read from these, because half a year of 5-minute buckets is millions of rows.
+/// </summary>
+public sealed class HourlyBucket
+{
+    public static readonly TimeSpan Width = TimeSpan.FromHours(1);
+
+    public long Id { get; set; }
+
+    public required string DeviceId { get; set; }
+
+    /// <inheritdoc cref="NumericBucket.Series"/>
+    public required string Series { get; set; }
+
+    public DateTime StartUtc { get; set; }
+
+    public int Count { get; set; }
+
+    public double Sum { get; set; }
+
+    public double Min { get; set; }
+
+    public double Max { get; set; }
+
+    public static DateTime StartOf(DateTime utc) => new(utc.Ticks - utc.Ticks % Width.Ticks, DateTimeKind.Utc);
+}
+
+/// <summary>
 /// A text or true/false value of a series that changed, e.g. a lamp that went on.
 /// </summary>
 public sealed class StateChange

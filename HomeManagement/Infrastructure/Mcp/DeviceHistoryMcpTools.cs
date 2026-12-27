@@ -1,9 +1,7 @@
 using System.ComponentModel;
 using System.Text.Json;
 using HomeManagement.Application.DeviceManagement;
-using HomeManagement.Infrastructure.Database;
 using HomeManagement.Shared;
-using Microsoft.EntityFrameworkCore;
 using ModelContextProtocol.Server;
 
 namespace HomeManagement.Infrastructure.Mcp;
@@ -20,14 +18,11 @@ public record McpDeviceHistory(DateTimeOffset? FromUtc, DateTimeOffset? ToUtc, i
 
 /// <summary>
 /// The history of device readings for AI agents.
-/// The hub does not keep it: a device with a <see cref="HistoryKey"/> Get action, the Analytics device, publishes the last day of every reading,
-/// and the tool picks a device's readings from the last value the hub received.
+/// The tool picks a device's readings from the last day that <see cref="HistoryService"/> has.
 /// </summary>
 [McpServerToolType]
 public class DeviceHistoryMcpTools
 {
-    public const string HistoryKey = "history";
-
     [McpServerTool(UseStructuredContent = true, ReadOnly = true)]
     [Description("Returns the history of the last 24 hours of the numeric readings of a device, e.g. temperature, battery level or solar power: " +
                  "the average, lowest and highest single reading of each hour (oldest first, times in UTC) and of the whole day, with the time of the lowest and the highest one. " +
@@ -35,17 +30,11 @@ public class DeviceHistoryMcpTools
                  "When the device or reading has no history, the error lists the ones that have.")]
     public static async Task<McpDeviceHistory> GetDeviceHistory(
         [Description("Device name or id, e.g. Outdoor Temperature And Humidity")] string device,
-        DeviceStateStore stateStore,
-        IDbContextFactory<HomeManagementDbContext> dbContextFactory,
+        HistoryService history,
         CancellationToken token,
         [Description("Only this reading, e.g. temperature or status.temperature; all readings of the device by default")] string? reading = null)
     {
-        await using var dbContext = await dbContextFactory.CreateDbContextAsync(token);
-        var keepers = await dbContext.Devices
-            .Where(x => x.Actions.Any(a => a.CommandType == CommandType.Get && a.Command == HistoryKey))
-            .Select(x => x.DeviceId)
-            .ToListAsync(token);
-        if (keepers.Select(x => stateStore.GetTelemetry(x, HistoryKey)).OfType<DeviceTelemetry>().MaxBy(x => x.ReceivedAtUtc) is not { } telemetry)
+        if (history.GetLatest(await history.GetKeepersAsync(token), HistoryPeriod.Day) is not { } telemetry)
         {
             return McpDeviceHistory.Failure("No history yet: no device with a History action has published it. Run the Analytics device.");
         }

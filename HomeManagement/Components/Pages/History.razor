@@ -1,0 +1,121 @@
+@page "/history"
+@using HomeManagement.Shared
+@inherits LiveComponentBase
+@attribute [Authorize]
+
+<PageTitle>@Strings.Nav_History</PageTitle>
+
+<div class="history">
+    <PageHeader Title="@Strings.Nav_History" Subtitle="@Summary()" />
+
+    @if (_keepers is null)
+    {
+        <MudSkeleton SkeletonType="SkeletonType.Rectangle" Height="260px" Class="history-skeleton" />
+    }
+    else
+    {
+        <div class="history-filters">
+            <MudToggleGroup T="HistoryPeriod" Value="_period" ValueChanged="SetPeriod" SelectionMode="SelectionMode.SingleSelection"
+                            Color="Color.Primary" Size="Size.Small" CheckMark="false" Class="history-periods" aria-label="@Strings.History_Period">
+                @foreach (var period in HistoryPeriod.All)
+                {
+                    <MudToggleItem @key="period" Value="period" Text="@PeriodName(period)" />
+                }
+            </MudToggleGroup>
+            @if (_devices.Count > 0)
+            {
+                <MudSelect T="string" Value="_deviceId" ValueChanged="SetDevice" Label="@Strings.Common_Device"
+                           Variant="Variant.Outlined" Margin="Margin.Dense" ToStringFunc="DeviceName" Class="history-device">
+                    @foreach (var device in _devices)
+                    {
+                        <MudSelectItem @key="device.Id" T="string" Value="device.Id">@device.Name</MudSelectItem>
+                    }
+                </MudSelect>
+            }
+        </div>
+
+        @if (_snapshot is null || _charts.Count == 0)
+        {
+            <div class="history-empty">
+                <MudIcon Icon="@Icons.Material.Filled.ShowChart" Size="Size.Large" Class="mud-text-secondary" />
+                <MudText Typo="Typo.body1">@(_snapshot is null ? Strings.History_Empty : Strings.History_EmptyPeriod)</MudText>
+                @if (_snapshot is null)
+                {
+                    <MudText Typo="Typo.body2" Class="mud-text-secondary">@Strings.History_EmptyHint</MudText>
+                }
+            </div>
+        }
+        else
+        {
+            <div class="history-legend">
+                <span><i style="background: @HighestColor"></i>@Strings.History_Highest</span>
+                <span><i style="background: @AverageColor"></i>@Strings.History_Average</span>
+                <span><i style="background: @LowestColor"></i>@Strings.History_Lowest</span>
+            </div>
+            <div class="history-grid">
+                @foreach (var chart in _charts)
+                {
+                    var isTable = _tables.Contains(chart.Key);
+                    <section @key="chart.Key" class="history-card">
+                        <div class="history-card-header">
+                            <MudText Typo="Typo.subtitle1" Class="history-card-title">@chart.Title</MudText>
+                            <MudIconButton Icon="@(isTable ? Icons.Material.Filled.ShowChart : Icons.Material.Filled.TableRows)" Size="Size.Small"
+                                           aria-label="@string.Format(isTable ? Strings.History_ShowChart : Strings.History_ShowTable, chart.Title)"
+                                           title="@string.Format(isTable ? Strings.History_ShowChart : Strings.History_ShowTable, chart.Title)"
+                                           OnClick="() => ToggleTable(chart.Key)" />
+                        </div>
+                        <div class="history-stats">
+                            <div>
+                                <span class="history-stat-label">@Strings.History_Average</span>
+                                <span class="history-stat-value">@chart.Format(chart.Average)</span>
+                            </div>
+                            <div>
+                                <span class="history-stat-label">@Strings.History_Lowest</span>
+                                <span class="history-stat-value">@chart.Format(chart.Min)</span>
+                                <span class="history-stat-label">@FormatTime(chart.MinAtUtc)</span>
+                            </div>
+                            <div>
+                                <span class="history-stat-label">@Strings.History_Highest</span>
+                                <span class="history-stat-value">@chart.Format(chart.Max)</span>
+                                <span class="history-stat-label">@FormatTime(chart.MaxAtUtc)</span>
+                            </div>
+                        </div>
+                        @if (isTable)
+                        {
+                            <div class="history-table" tabindex="0" role="region" aria-label="@chart.Title">
+                                <table>
+                                    <thead>
+                                        <tr>
+                                            <th scope="col">@Strings.History_Time</th>
+                                            <th scope="col">@Strings.History_Average</th>
+                                            <th scope="col">@Strings.History_Lowest</th>
+                                            <th scope="col">@Strings.History_Highest</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach (var point in chart.Points.Reverse())
+                                        {
+                                            <tr @key="point.StartUtc">
+                                                <th scope="row">@FormatPeriodStart(point.StartUtc)</th>
+                                                <td>@chart.Format(point.Average)</td>
+                                                <td>@chart.Format(point.Min)</td>
+                                                <td>@chart.Format(point.Max)</td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="history-chart" role="img" aria-label="@chart.Title">
+                                <MudChart T="double" ChartType="ChartType.Timeseries" ChartSeries="chart.Series" ChartOptions="chart.Options"
+                                          Width="100%" Height="220px" MatchBoundsToSize="true" />
+                            </div>
+                        }
+                    </section>
+                }
+            </div>
+        }
+    }
+</div>

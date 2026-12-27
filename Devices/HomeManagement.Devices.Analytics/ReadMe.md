@@ -10,7 +10,8 @@ The module never sends anything anywhere: it only offers values, and workflows d
 | Report | Get | `report` | The latest report, the text the model wrote |
 | Regenerate Report | Post | `report/regenerate` | Writes the latest report again, e.g. after a bad one or a changed setting |
 | STATUS | Get | `status` | `{"generating":false,"lastReportEndUtc":"2026-12-01T06:00:00Z","model":"~/rkllm/model.rkllm","lastAiResult":"ok"}` |
-| History | Get | `history` | `{"fromUtc":"…","toUtc":"…","resolutionSeconds":3600,"readings":[{"deviceId":"fridge","device":"Fridge","reading":"temperature","name":"Temperature","average":4.2,"min":3.6,"minAtUtc":"…","max":9.1,"maxAtUtc":"…","points":[…]}]}` |
+| History | Get | `history` | `{"fromUtc":"…","toUtc":"…","resolutionSeconds":3600,"readings":[{"deviceId":"fridge","device":"Fridge","reading":"temperature","name":"Temperature","unit":"°C","average":4.2,"min":3.6,"minAtUtc":"…","max":9.1,"maxAtUtc":"…","points":[…]}]}` |
+| History Week, History Month, History Half Year | Get | `history/week`, `history/month`, `history/half-year` | The same for the last 7, 30 and 180 days, with points of 2 hours, 8 hours and a day |
 
 ## How it works
 
@@ -67,14 +68,17 @@ Dehumidifier was offline for 3 h 10 min in 1 outage and online the rest of the t
 Fridge and Boiler were offline for all 24 hours.
 ```
 
-## History for AI agents
+## History
 
-The History action publishes every numeric reading of the last day, in hourly points with their average, minimum and maximum, counted in `Analytics:TimeZoneId`.
-The minimum and maximum are single readings, and the ones of the whole day have their time, exact to 5 minutes.
-It is rebuilt every 10 minutes and, like any Get action, the hub keeps the last value.
-The MCP tool `GetDeviceHistory` of the hub picks the readings of one device from it, so AI agents can answer questions such as how cold it was last night.
+The History actions publish every numeric reading of the last day, week, month and half a year, with the average, minimum and maximum of every point, counted in `Analytics:TimeZoneId`.
+The minimum and maximum are single readings, and the ones of the whole period have their time, exact to 5 minutes.
+A snapshot is rebuilt after a sixth of the length of its points, e.g. every 10 minutes for the day and every 4 hours for the half a year, and, like any Get action, the hub keeps the last value.
+The hub shows them as charts on its History page, and its MCP tool `GetDeviceHistory` picks the readings of one device from the last day, so AI agents can answer questions such as how cold it was last night.
 The hub never opens the database of the module and never has to ask it.
 Readings are written once a minute, so the latest minute is not in it yet.
+
+The day is read from the 5-minute readings, the longer periods from hourly ones, which the recorder keeps next to them, because half a year of 5-minute readings is millions of rows.
+The first start after the update to this version fills the hourly readings from the history recorded so far.
 
 ## Telegram
 

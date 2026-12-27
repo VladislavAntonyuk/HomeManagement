@@ -78,6 +78,15 @@ The same token goes to `appsettings.Development.json`; then deploy:
 
 On the iPhone, install the ntfy app, set the default server to `http://192.168.50.151:2586`, sign in as the phone user and subscribe to `home-management`.
 
+## History
+
+The History page shows the numeric readings of a device over the last day, week, month or 6 months.
+Next to the average, every chart has a line of the highest and of the lowest single readings, so short peaks and drops stay visible.
+A gap means the device sent nothing, e.g. because it was offline.
+Every chart can be switched to a table.
+
+The hub does not keep the history itself: it shows what the [Analytics](../Devices/HomeManagement.Devices.Analytics) device publishes, see [History](DeviceProtocol.md#history).
+
 ## Terminal
 
 The terminal on the Home page is a login shell of the user the service runs as, on a real pseudoterminal ([Porta.Pty](https://github.com/tomlm/Porta.Pty)).

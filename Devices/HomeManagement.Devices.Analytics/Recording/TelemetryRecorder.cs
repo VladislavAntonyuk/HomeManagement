@@ -393,6 +393,23 @@ public sealed class TelemetryRecorder(
                 token);
         }
 
+        foreach (var hour in buckets.GroupBy(x => (x.Key.DeviceId, x.Key.Series, StartUtc: HourlyBucket.StartOf(x.Key.StartUtc))))
+        {
+            var (deviceId, series, startUtc) = hour.Key;
+            var delta = hour.Select(x => x.Value).Aggregate((total, next) => total.Merge(next));
+            await dbContext.Database.ExecuteSqlAsync(
+                $"""
+                 INSERT INTO HourlyBuckets (DeviceId, Series, StartUtc, Count, Sum, Min, Max)
+                 VALUES ({deviceId}, {series}, {startUtc}, {delta.Count}, {delta.Sum}, {delta.Min}, {delta.Max})
+                 ON CONFLICT (DeviceId, Series, StartUtc) DO UPDATE SET
+                     Count = Count + excluded.Count,
+                     Sum = Sum + excluded.Sum,
+                     Min = min(Min, excluded.Min),
+                     Max = max(Max, excluded.Max)
+                 """,
+                token);
+        }
+
         if (forgotten.Count > 0)
         {
             // Before the new presence is added: the device may have been announced again since.

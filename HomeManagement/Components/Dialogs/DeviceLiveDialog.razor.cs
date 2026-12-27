@@ -13,7 +13,7 @@ namespace HomeManagement.Components.Dialogs;
 public partial class DeviceLiveDialog(
     DeviceService deviceService,
     DeviceStateStore deviceStateStore,
-    TimeProvider timeProvider) : ComponentBase, IDisposable
+    TimeProvider timeProvider) : LiveComponentBase, IDisposable
 {
     // Get actions read the telemetry the device pushes, so new values arrive with TelemetryChanged.
     // The timer only keeps "updated ... ago" and the online state current between them.
@@ -97,7 +97,7 @@ public partial class DeviceLiveDialog(
         })
     ];
 
-    private void OnStateChanged() => _ = InvokeAsync(async () =>
+    private void OnStateChanged() => UpdateLive(async () =>
     {
         await RefreshAsync();
         StateHasChanged();

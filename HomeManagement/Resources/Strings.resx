@@ -1146,4 +1146,58 @@
   <data name="WorkflowEdit_ChannelNotConfigured" xml:space="preserve">
     <value>{0} (not configured)</value>
   </data>
+  <data name="Nav_History" xml:space="preserve">
+    <value>History</value>
+  </data>
+  <data name="History_Subtitle" xml:space="preserve">
+    <value>Readings of the devices over time</value>
+  </data>
+  <data name="History_Updated" xml:space="preserve">
+    <value>Updated {0}</value>
+  </data>
+  <data name="History_Period" xml:space="preserve">
+    <value>Period</value>
+  </data>
+  <data name="History_Day" xml:space="preserve">
+    <value>Day</value>
+  </data>
+  <data name="History_Week" xml:space="preserve">
+    <value>Week</value>
+  </data>
+  <data name="History_Month" xml:space="preserve">
+    <value>Month</value>
+  </data>
+  <data name="History_HalfYear" xml:space="preserve">
+    <value>6 months</value>
+  </data>
+  <data name="History_Average" xml:space="preserve">
+    <value>Average</value>
+  </data>
+  <data name="History_Lowest" xml:space="preserve">
+    <value>Lowest</value>
+  </data>
+  <data name="History_Highest" xml:space="preserve">
+    <value>Highest</value>
+  </data>
+  <data name="History_Time" xml:space="preserve">
+    <value>Time</value>
+  </data>
+  <data name="History_ShowTable" xml:space="preserve">
+    <value>Show {0} as a table</value>
+  </data>
+  <data name="History_ShowChart" xml:space="preserve">
+    <value>Show {0} as a chart</value>
+  </data>
+  <data name="History_Empty" xml:space="preserve">
+    <value>No history yet</value>
+  </data>
+  <data name="History_EmptyHint" xml:space="preserve">
+    <value>The Analytics device keeps the history of all devices. It appears here after Analytics publishes it.</value>
+  </data>
+  <data name="History_EmptyPeriod" xml:space="preserve">
+    <value>No readings in this period</value>
+  </data>
+  <data name="History_Hours" xml:space="preserve">
+    <value>h</value>
+  </data>
 </root>

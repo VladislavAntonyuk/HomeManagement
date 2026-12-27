@@ -14,7 +14,7 @@ public partial class Devices(
     DeviceService deviceService,
     DeviceStateStore deviceStateStore,
     DashboardWidgetService widgetService,
-    TimeProvider timeProvider) : ComponentBase, IDisposable
+    TimeProvider timeProvider) : LiveComponentBase, IDisposable
 {
     // Keeps "seen ... ago" and the device info current between status changes.
     private static readonly TimeSpan RefreshInterval = TimeSpan.FromSeconds(10);
@@ -203,9 +203,9 @@ public partial class Devices(
         };
     }
 
-    private void OnStateChanged() => _ = InvokeAsync(StateHasChanged);
+    private void OnStateChanged() => UpdateLive();
 
-    private void OnDevicesChanged() => _ = InvokeAsync(async () =>
+    private void OnDevicesChanged() => UpdateLive(async () =>
     {
         await ReloadAsync();
         StateHasChanged();

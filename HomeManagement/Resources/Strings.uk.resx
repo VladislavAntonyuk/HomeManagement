@@ -1146,4 +1146,58 @@
   <data name="WorkflowEdit_ChannelNotConfigured" xml:space="preserve">
     <value>{0} (не налаштовано)</value>
   </data>
+  <data name="Nav_History" xml:space="preserve">
+    <value>Історія</value>
+  </data>
+  <data name="History_Subtitle" xml:space="preserve">
+    <value>Показники пристроїв з часом</value>
+  </data>
+  <data name="History_Updated" xml:space="preserve">
+    <value>Оновлено {0}</value>
+  </data>
+  <data name="History_Period" xml:space="preserve">
+    <value>Період</value>
+  </data>
+  <data name="History_Day" xml:space="preserve">
+    <value>День</value>
+  </data>
+  <data name="History_Week" xml:space="preserve">
+    <value>Тиждень</value>
+  </data>
+  <data name="History_Month" xml:space="preserve">
+    <value>Місяць</value>
+  </data>
+  <data name="History_HalfYear" xml:space="preserve">
+    <value>6 місяців</value>
+  </data>
+  <data name="History_Average" xml:space="preserve">
+    <value>Середнє</value>
+  </data>
+  <data name="History_Lowest" xml:space="preserve">
+    <value>Найменше</value>
+  </data>
+  <data name="History_Highest" xml:space="preserve">
+    <value>Найбільше</value>
+  </data>
+  <data name="History_Time" xml:space="preserve">
+    <value>Час</value>
+  </data>
+  <data name="History_ShowTable" xml:space="preserve">
+    <value>Показати «{0}» таблицею</value>
+  </data>
+  <data name="History_ShowChart" xml:space="preserve">
+    <value>Показати «{0}» графіком</value>
+  </data>
+  <data name="History_Empty" xml:space="preserve">
+    <value>Історії ще немає</value>
+  </data>
+  <data name="History_EmptyHint" xml:space="preserve">
+    <value>Історію всіх пристроїв зберігає пристрій Analytics. Вона з’явиться тут, коли він її опублікує.</value>
+  </data>
+  <data name="History_EmptyPeriod" xml:space="preserve">
+    <value>За цей період показників немає</value>
+  </data>
+  <data name="History_Hours" xml:space="preserve">
+    <value>год</value>
+  </data>
 </root>

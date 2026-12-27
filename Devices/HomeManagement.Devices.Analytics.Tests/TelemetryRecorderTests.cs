@@ -4,6 +4,8 @@ using HomeManagement.Devices.Analytics.Recording;
 using HomeManagement.Shared;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
@@ -57,6 +59,43 @@ public sealed class TelemetryRecorderTests : IAsyncLifetime
         Assert.Equal(-6, temperature.Min);
         Assert.Equal(-2, temperature.Max);
         Assert.Equal(2, await dbContext.NumericBuckets.CountAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task Flush_AddsEveryBucketToItsHour()
+    {
+        _recorder.Record("grid", "voltage", "230", Now);
+        _recorder.Record("grid", "voltage", "190", Now.AddMinutes(10));
+        _recorder.Record("grid", "voltage", "240", Now.AddHours(1));
+        await _recorder.FlushAsync(TestContext.Current.CancellationToken);
+        _recorder.Record("grid", "voltage", "250", Now.AddMinutes(20));
+        await _recorder.FlushAsync(TestContext.Current.CancellationToken);
+
+        await using var dbContext = await _factory.CreateDbContextAsync(TestContext.Current.CancellationToken);
+        var hours = await dbContext.HourlyBuckets.OrderBy(x => x.StartUtc).ToListAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(
+            [(new DateTime(2026, 11, 30, 10, 0, 0, DateTimeKind.Utc), 3, 670d, 190d, 250d), (new DateTime(2026, 11, 30, 11, 0, 0, DateTimeKind.Utc), 1, 240d, 240d, 240d)],
+            hours.Select(x => (x.StartUtc, x.Count, x.Sum, x.Min, x.Max)));
+    }
+
+    [Fact]
+    public async Task Migration_FillsTheHoursOfTheOldHistory_AndTheRecorderAddsToThem()
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var dbContext = await _factory.CreateDbContextAsync(token);
+        var migrator = dbContext.GetService<IMigrator>();
+        await migrator.MigrateAsync("20261204123630_RemoveIsAiWritten", token);
+        dbContext.NumericBuckets.AddRange(
+            HistoryAggregatorTests.Bucket(Now.Date.AddHours(10), 2, 460, 229, 231, "grid", "voltage"),
+            HistoryAggregatorTests.Bucket(Now.Date.AddHours(10).AddMinutes(55), 1, 190, 190, 190, "grid", "voltage"));
+        await dbContext.SaveChangesAsync(token);
+
+        await migrator.MigrateAsync(cancellationToken: token);
+        _recorder.Record("grid", "voltage", "250", Now);
+        await _recorder.FlushAsync(token);
+
+        var hour = await dbContext.HourlyBuckets.SingleAsync(token);
+        Assert.Equal((Now.Date.AddHours(10), 4, 900d, 190d, 250d), (hour.StartUtc, hour.Count, hour.Sum, hour.Min, hour.Max));
     }
 
     [Fact]

@@ -18,7 +18,7 @@ public partial class DeviceWidgets(
     DeviceStateStore deviceStateStore,
     IDialogService dialogService,
     ISnackbar snackbar,
-    TimeProvider timeProvider) : ComponentBase, IDisposable
+    TimeProvider timeProvider) : LiveComponentBase, IDisposable
 {
     // Keeps "updated ... ago" current between device reports.
     private static readonly TimeSpan RefreshInterval = TimeSpan.FromSeconds(10);
@@ -224,9 +224,9 @@ public partial class DeviceWidgets(
         _ => "var(--mud-palette-text-disabled)"
     };
 
-    private void OnStateChanged() => _ = InvokeAsync(StateHasChanged);
+    private void OnStateChanged() => UpdateLive();
 
-    private void OnWidgetsChanged() => _ = InvokeAsync(async () =>
+    private void OnWidgetsChanged() => UpdateLive(async () =>
     {
         await ReloadAsync();
         StateHasChanged();

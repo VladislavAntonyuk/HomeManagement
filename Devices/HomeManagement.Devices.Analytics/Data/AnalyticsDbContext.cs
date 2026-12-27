@@ -9,6 +9,7 @@ public sealed class AnalyticsDbContext(DbContextOptions<AnalyticsDbContext> opti
     public const string FileName = "analytics.db";
 
     public DbSet<NumericBucket> NumericBuckets => Set<NumericBucket>();
+    public DbSet<HourlyBucket> HourlyBuckets => Set<HourlyBucket>();
     public DbSet<StateChange> StateChanges => Set<StateChange>();
     public DbSet<DeviceEvent> DeviceEvents => Set<DeviceEvent>();
     public DbSet<PresenceChange> PresenceChanges => Set<PresenceChange>();
@@ -28,6 +29,15 @@ public sealed class AnalyticsDbContext(DbContextOptions<AnalyticsDbContext> opti
             entity.Property(x => x.DeviceId).HasMaxLength(100);
             entity.Property(x => x.Series).HasMaxLength(200);
             entity.Ignore(x => x.Average);
+            // The recorder adds to a bucket with an upsert on this key.
+            entity.HasIndex(x => new { x.DeviceId, x.Series, x.StartUtc }).IsUnique();
+            entity.HasIndex(x => x.StartUtc);
+        });
+
+        modelBuilder.Entity<HourlyBucket>(entity =>
+        {
+            entity.Property(x => x.DeviceId).HasMaxLength(100);
+            entity.Property(x => x.Series).HasMaxLength(200);
             // The recorder adds to a bucket with an upsert on this key.
             entity.HasIndex(x => new { x.DeviceId, x.Series, x.StartUtc }).IsUnique();
             entity.HasIndex(x => x.StartUtc);

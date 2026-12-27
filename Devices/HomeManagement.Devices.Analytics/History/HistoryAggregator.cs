@@ -1,9 +1,10 @@
 using HomeManagement.Devices.Analytics.Data;
+using HomeManagement.Shared;
 
 namespace HomeManagement.Devices.Analytics.History;
 
 /// <summary>
-/// Turns the 5-minute buckets of a series into the points of a <see cref="HistoryReading"/>.
+/// Turns the 5-minute or hourly buckets of a series into the points of a <see cref="HistoryReading"/>.
 /// </summary>
 public static class HistoryAggregator
 {
@@ -13,7 +14,7 @@ public static class HistoryAggregator
     /// Merges the buckets into points of <paramref name="resolution"/>, aligned to the local time of <paramref name="zone"/>,
     /// so an hour point starts at a full hour; buckets without readings are skipped.
     /// </summary>
-    /// <returns>The points, oldest first, and the average, minimum and maximum of all of them, with the time of the last two to 5 minutes; null when there are no readings.</returns>
+    /// <returns>The points, oldest first, and the average, minimum and maximum of all of them, with the start of the buckets of the last two; null when there are no readings.</returns>
     public static (double Average, double Min, DateTimeOffset MinAtUtc, double Max, DateTimeOffset MaxAtUtc, IReadOnlyList<HistoryPoint> Points)? Aggregate(
         IEnumerable<NumericBucket> buckets,
         DateTimeOffset fromUtc,
@@ -70,7 +71,15 @@ public static class HistoryAggregator
 
         var offset = zone.GetUtcOffset(startUtc);
         var localTicks = startUtc.Ticks + offset.Ticks;
-        return new DateTime(localTicks - localTicks % resolution.Ticks - offset.Ticks, DateTimeKind.Utc);
+        var localStart = new DateTime(localTicks - localTicks % resolution.Ticks);
+        if (resolution > TimeSpan.FromHours(1))
+        {
+            // The clocks may have changed since the start of the period, e.g. at night on a day in October.
+            // An hour never needs this, and the one that happens twice would become one.
+            offset = zone.GetUtcOffset(localStart);
+        }
+
+        return DateTime.SpecifyKind(localStart - offset, DateTimeKind.Utc);
     }
 
     private static double Round(double value) => Math.Round(value, Decimals);

@@ -15,12 +15,12 @@ partial class AnalyticsDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261204123630_RemoveIsAiWritten";
+    public override string LastMigrationId => "20261227134728_HourlyBuckets";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
 #pragma warning disable 612, 618
-        modelBuilder.HasAnnotation("ProductVersion", "11.0.0");
+        modelBuilder.HasAnnotation("ProductVersion", "11.0.1");
 
         modelBuilder.Entity("HomeManagement.Devices.Analytics.Data.DailyReport", b =>
             {
@@ -75,6 +75,47 @@ partial class AnalyticsDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("AtUtc");
 
                 b.ToTable("DeviceEvents");
+            });
+
+        modelBuilder.Entity("HomeManagement.Devices.Analytics.Data.HourlyBucket", b =>
+            {
+                b.Property<long>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("INTEGER");
+
+                b.Property<int>("Count")
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("DeviceId")
+                    .IsRequired()
+                    .HasMaxLength(100)
+                    .HasColumnType("TEXT");
+
+                b.Property<double>("Max")
+                    .HasColumnType("REAL");
+
+                b.Property<double>("Min")
+                    .HasColumnType("REAL");
+
+                b.Property<string>("Series")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("TEXT");
+
+                b.Property<DateTime>("StartUtc")
+                    .HasColumnType("TEXT");
+
+                b.Property<double>("Sum")
+                    .HasColumnType("REAL");
+
+                b.HasKey("Id");
+
+                b.HasIndex("StartUtc");
+
+                b.HasIndex("DeviceId", "Series", "StartUtc")
+                    .IsUnique();
+
+                b.ToTable("HourlyBuckets");
             });
 
         modelBuilder.Entity("HomeManagement.Devices.Analytics.Data.KnownDevice", b =>

@@ -10,20 +10,19 @@ namespace HomeManagement.Devices.Analytics;
 /// <summary>
 /// The analytics module as a device. It only offers values; workflows decide what to do with them.
 /// Report is the latest report of the last 24 hours, as text, e.g. for a Notify step; Regenerate Report writes it again;
-/// STATUS tells whether the model works; History is the last day of readings, which the hub keeps for its MCP tool.
+/// STATUS tells whether the model works; the History actions are the readings of the last day, week, month and half a year, which the hub keeps for its History page and MCP tool.
 /// </summary>
 public sealed class AnalyticsDeviceHandler(ReportService reports, ReportScheduler scheduler, HistoryReader history, IOptions<LlmOptions> llmOptions) : IDeviceHandler
 {
     internal const string RegenerateKey = "report/regenerate";
     private const string StatusKey = "status";
-    private const string HistoryKey = "history";
 
     private static readonly IReadOnlyList<DeviceAction> Actions =
     [
         new("Report", CommandType.Get, ReportService.ReportKey),
         new("Regenerate Report", CommandType.Post, RegenerateKey),
         new("STATUS", CommandType.Get, StatusKey),
-        new("History", CommandType.Get, HistoryKey)
+        .. HistoryPeriod.All.Select(x => new DeviceAction(x.Action, CommandType.Get, x.Key))
     ];
 
     // The report is published when it is created; afterwards only once per start, as the broker keeps it.
@@ -55,11 +54,6 @@ public sealed class AnalyticsDeviceHandler(ReportService reports, ReportSchedule
 
                 _publishedReportCreatedUtc = report.CreatedUtc;
                 return report.Text;
-            case HistoryKey:
-                // Rebuilt every few minutes; in between nothing is published and the hub keeps the last one.
-                return await history.TryGetNewSnapshotAsync(token) is { } snapshot
-                    ? JsonSerializer.Serialize(snapshot, JsonSerializerOptions.Web)
-                    : null;
             case StatusKey:
                 var latest = await reports.GetLatestAsync(token);
                 return JsonSerializer.Serialize(
@@ -77,7 +71,11 @@ public sealed class AnalyticsDeviceHandler(ReportService reports, ReportSchedule
                     },
                     JsonSerializerOptions.Web);
             default:
-                return null;
+                // Rebuilt from time to time; in between nothing is published and the hub keeps the last one.
+                return HistoryPeriod.All.FirstOrDefault(x => x.Key == key) is { } period
+                       && await history.TryGetNewSnapshotAsync(period, token) is { } snapshot
+                    ? JsonSerializer.Serialize(snapshot, JsonSerializerOptions.Web)
+                    : null;
         }
     }
 }

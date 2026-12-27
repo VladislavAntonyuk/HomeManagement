@@ -1,0 +1,157 @@
+.history {
+    padding: 1.5rem 0.5rem 2rem;
+}
+
+.history ::deep .history-skeleton {
+    border-radius: 16px;
+}
+
+.history-filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem 1rem;
+    margin-bottom: 1rem;
+}
+
+.history-filters ::deep .history-periods {
+    flex: 0 1 26rem;
+    min-width: 0;
+    /* As high as the device field next to it. */
+    height: 40px;
+}
+
+.history-filters ::deep .mud-select {
+    flex: 0 1 20rem;
+    min-width: 0;
+}
+
+.history-filters ::deep .mud-input-control {
+    margin: 0;
+}
+
+.history-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 1.25rem;
+    margin-bottom: 0.75rem;
+    font-size: 0.8125rem;
+    color: var(--mud-palette-text-secondary);
+}
+
+.history-legend span {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.history-legend i {
+    width: 1rem;
+    height: 3px;
+    border-radius: 2px;
+}
+
+.history-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 26rem), 1fr));
+    gap: 1rem;
+}
+
+.history-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    min-width: 0;
+    padding: 1.25rem;
+    border-radius: 16px;
+    background: var(--mud-palette-surface);
+    border: 1px solid var(--mud-palette-lines-default);
+}
+
+.history-card-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+}
+
+.history-card-header ::deep .history-card-title {
+    font-weight: 600;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+}
+
+.history-stats {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.75rem;
+}
+
+.history-stats > div {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.history-stat-label {
+    font-size: 0.75rem;
+    color: var(--mud-palette-text-secondary);
+}
+
+.history-stat-value {
+    font-size: 1.125rem;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+/* As high as the chart it replaces. */
+.history-table {
+    height: 220px;
+    overflow: auto;
+}
+
+.history-table table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.8125rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.history-table th,
+.history-table td {
+    padding: 0.3125rem 0.5rem;
+    text-align: end;
+    white-space: nowrap;
+    font-weight: 400;
+    border-bottom: 1px solid var(--mud-palette-lines-default);
+}
+
+.history-table th:first-child {
+    padding-inline-start: 0;
+    text-align: start;
+}
+
+.history-table thead th {
+    position: sticky;
+    top: 0;
+    color: var(--mud-palette-text-secondary);
+    background: var(--mud-palette-surface);
+}
+
+.history-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 3rem 1rem;
+    text-align: center;
+    border-radius: 16px;
+    border: 1px dashed var(--mud-palette-lines-default);
+}
+
+@media (max-width: 599.98px) {
+    .history-filters ::deep .history-periods,
+    .history-filters ::deep .mud-select {
+        flex-basis: 100%;
+    }
+}

@@ -104,6 +104,21 @@ A device that reports `online` but sent nothing for 3 heartbeat intervals is sho
 The first message it sends again makes it online.
 The number of missed heartbeats, the default interval and how often the hub checks are set in the `DevicePresence` section of the hub's `appsettings.json` (`MissedHeartbeats`, `DefaultHeartbeatInterval`, `CheckInterval`).
 
+## History
+
+A device that keeps the history of other devices offers it as `Get` actions with these keys.
+The hub shows them on the History page; a period without an action has no charts there.
+
+| Key | Period | Point |
+|---|---|---|
+| `history` | 1 day | 1 hour |
+| `history/week` | 7 days | 2 hours |
+| `history/month` | 30 days | 8 hours |
+| `history/half-year` | 180 days | 1 day |
+
+The value is the JSON of `HistorySnapshot` in `HomeManagement.Shared/History.cs`.
+The `history` action is required, because the hub finds the device by it.
+
 ## Commands
 
 The hub publishes a request to `home/devices/{deviceId}/commands/{key}`.

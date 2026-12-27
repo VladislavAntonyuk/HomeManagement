@@ -106,6 +106,7 @@ public sealed class ReportService(
         var before = timeProvider.GetUtcNow().UtcDateTime.AddDays(-Math.Max(options.Value.BaselineDays + 2, options.Value.RetentionDays));
         await using var dbContext = await dbContextFactory.CreateDbContextAsync(token);
         var deleted = await dbContext.NumericBuckets.Where(x => x.StartUtc < before).ExecuteDeleteAsync(token)
+                      + await dbContext.HourlyBuckets.Where(x => x.StartUtc < before).ExecuteDeleteAsync(token)
                       + await dbContext.StateChanges.Where(x => x.AtUtc < before).ExecuteDeleteAsync(token)
                       + await dbContext.DeviceEvents.Where(x => x.AtUtc < before).ExecuteDeleteAsync(token)
                       + await dbContext.PresenceChanges.Where(x => x.AtUtc < before).ExecuteDeleteAsync(token)
