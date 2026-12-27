@@ -3,7 +3,9 @@
 @inject NavigationManager NavigationManager
 
 <MudRTLProvider RightToLeft="_rightToLeft">
-    <MudThemeProvider @ref="_themeProvider" @bind-IsDarkMode="_isDarkMode" />
+    @* Both palettes are on the page and the browser picks one, see SystemDarkThemeProvider. *@
+    <MudThemeProvider IsDarkMode="false" ObserveSystemDarkModeChange="false" />
+    <SystemDarkThemeProvider IsDarkMode="true" ObserveSystemDarkModeChange="false" />
     <MudPopoverProvider />
     <MudDialogProvider CloseButton="true"
                        CloseOnEscapeKey="true"
