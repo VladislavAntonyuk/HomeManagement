@@ -16,6 +16,34 @@ fi
 # appsettings.json holds the Telegram token and other secrets; only the service user reads it.
 chmod 600 "$staging/appsettings.json"
 
+# HTTPS with a private certificate authority, see certificates.sh and ReadMe.md.
+# The script runs as root every day, so it must not stay in a folder the service user can write to.
+certificates=/etc/home-management
+sudo install -m 755 "$staging/certificates.sh" "/usr/local/sbin/$service-certificates"
+
+sudo tee "/etc/systemd/system/$service-certificates.service" > /dev/null <<EOF
+[Unit]
+Description=Renew the HTTPS certificate of the Home Management hub
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/$service-certificates $(id -gn) $service
+EOF
+
+sudo tee "/etc/systemd/system/$service-certificates.timer" > /dev/null <<EOF
+[Unit]
+Description=Renew the HTTPS certificate of the Home Management hub daily
+
+[Timer]
+OnCalendar=*-*-* 04:30:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+EOF
+
 sudo tee "/etc/systemd/system/$service.service" > /dev/null <<EOF
 [Unit]
 Description=Home Management hub
@@ -26,11 +54,14 @@ Wants=network-online.target
 Type=simple
 User=$(id -un)
 Group=$(id -gn)
-# Port 80 without running as root.
+# Ports 80 and 443 without running as root.
 AmbientCapabilities=CAP_NET_BIND_SERVICE
 WorkingDirectory=$target/
-# Port 8080 serves Frigate by IP, see the ReverseProxy route in appsettings.json.
-ExecStart=$dotnet_path $target/$name.dll --urls http://+:80;http://+:8080
+Environment=Kestrel__Certificates__Default__Path=$certificates/hub.crt
+Environment=Kestrel__Certificates__Default__KeyPath=$certificates/hub.key
+Environment=CertificateAuthorityPath=$certificates/ca.crt
+# Ports 8080 and 8443 serve Frigate by IP, see the ReverseProxy route in appsettings.json.
+ExecStart=$dotnet_path $target/$name.dll --urls http://+:80;https://+:443;http://+:8080;https://+:8443
 Restart=on-failure
 RestartSec=10
 
@@ -52,9 +83,24 @@ polkit.addRule(function(action, subject) {
 });
 EOF
 
+# After a short internet drop Tailscale can keep waiting on a dead connection, and the hub is unreachable away from home meanwhile.
+# Linux gives up on such a connection after about 15 minutes by default; with 8 retries it takes about 100 seconds.
+sysctl_file="/etc/sysctl.d/90-$service.conf"
+sudo tee "$sysctl_file" > /dev/null <<EOF
+net.ipv4.tcp_retries2 = 8
+EOF
+sudo sysctl -p "$sysctl_file"
+
 sudo systemctl daemon-reload
 sudo systemctl stop "$service" 2>/dev/null || true
 rm -rf "$target"
 mv "$staging" "$target"
+sudo "/usr/local/sbin/$service-certificates" "$(id -gn)" "$service"
+sudo systemctl enable --now "$service-certificates.timer"
 sudo systemctl enable --now "$service"
 systemctl status "$service" --no-pager
+
+# Compare one of them on the device before trusting the certificate, see ReadMe.md.
+echo "Certificate authority: http://home-management.local/home-management-ca.crt"
+openssl x509 -in "$certificates/ca.crt" -noout -fingerprint -sha256
+openssl x509 -in "$certificates/ca.crt" -noout -fingerprint -sha1

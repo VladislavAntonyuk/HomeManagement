@@ -31,6 +31,7 @@ public static class AuthExtensions
                 o.Cookie.HttpOnly = true;
                 o.Cookie.SameSite = SameSiteMode.Lax;
                 o.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
+                o.CookieManager = new SchemeCookieManager();
 
                 o.Events.OnRedirectToLogin = context =>
                 {

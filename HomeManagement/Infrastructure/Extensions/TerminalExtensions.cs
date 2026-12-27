@@ -17,7 +17,8 @@ public static class TerminalExtensions
     /// </summary>
     public static void MapTerminal(this WebApplication app)
     {
-        app.MapGet("/terminal", async (
+        // CONNECT opens a WebSocket over HTTP/2, which browsers use with HTTPS.
+        app.MapMethods("/terminal", [HttpMethods.Get, HttpMethods.Connect], async (
                 HttpContext context,
                 TerminalSessions sessions,
                 IHostApplicationLifetime lifetime,

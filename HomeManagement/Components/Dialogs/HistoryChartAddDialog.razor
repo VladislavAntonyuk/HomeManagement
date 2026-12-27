@@ -1,0 +1,30 @@
+<MudDialog>
+    <TitleContent>
+        <DialogTitle Icon="@Icons.Material.Rounded.ShowChart" Accent="Color.Info" Title="@DialogReference.Title" Subtitle="@Strings.HistoryAdd_Subtitle" />
+    </TitleContent>
+    <DialogContent>
+        <MudForm @ref="_form">
+            <div class="history-add-form">
+                <MudSelect T="int?" Value="_deviceId" ValueChanged="OnDeviceChanged" Label="@Strings.Common_Device" Required="true"
+                           RequiredError="@Strings.Validation_ChooseDevice" ToStringFunc="DeviceName" Variant="Variant.Outlined">
+                    @foreach (var device in Devices)
+                    {
+                        <MudSelectItem @key="device.Id" T="int?" Value="@device.Id">@device.Name</MudSelectItem>
+                    }
+                </MudSelect>
+                <MudSelect T="string" MultiSelection="true" @bind-SelectedValues="_readings" Label="@Strings.HistoryAdd_Readings" Required="true"
+                           RequiredError="@Strings.HistoryAdd_ChooseReading" Disabled="@(_deviceId is null)" MultiSelectionTextFunc="ReadingsText"
+                           Clearable="true" HelperText="@Strings.HistoryAdd_ReadingsHelp" Variant="Variant.Outlined">
+                    @foreach (var option in DeviceOptions.OrderBy(Title, StringComparer.CurrentCultureIgnoreCase))
+                    {
+                        <MudSelectItem @key="option.Reading" T="string" Value="@option.Reading">@Title(option)</MudSelectItem>
+                    }
+                </MudSelect>
+            </div>
+        </MudForm>
+    </DialogContent>
+    <DialogActions>
+        <MudButton Variant="Variant.Text" OnClick="Cancel">@Strings.Common_Cancel</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" StartIcon="@Icons.Material.Rounded.Check" OnClick="SaveAsync">@Strings.Common_Add</MudButton>
+    </DialogActions>
+</MudDialog>

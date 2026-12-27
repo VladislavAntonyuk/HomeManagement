@@ -1,6 +1,9 @@
 <MudMenu @ref="_menu" Icon="@Icons.Material.Rounded.MoreVert" Size="Size.Small" AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight" AriaLabel="@Label">
     @ChildContent
-    <MudMenuItem Icon="@Icons.Material.Rounded.Edit" OnClick="() => RunAsync(OnEdit)">@Strings.Common_Edit</MudMenuItem>
+    @if (OnEdit.HasDelegate)
+    {
+        <MudMenuItem Icon="@Icons.Material.Rounded.Edit" OnClick="() => RunAsync(OnEdit)">@Strings.Common_Edit</MudMenuItem>
+    }
     <MudMenuItem Icon="@Icons.Material.Rounded.DeleteOutline" IconColor="Color.Error" OnClick="() => RunAsync(OnDelete)">@Strings.Common_Delete</MudMenuItem>
 </MudMenu>
 
@@ -10,6 +13,9 @@
     [Parameter, EditorRequired]
     public required string Label { get; set; }
 
+    /// <summary>
+    /// Without it the menu has no Edit.
+    /// </summary>
     [Parameter]
     public EventCallback OnEdit { get; set; }
 

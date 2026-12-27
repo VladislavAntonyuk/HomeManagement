@@ -1,0 +1,10 @@
+.history-add-form {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    padding-top: 0.25rem;
+}
+
+.history-add-form ::deep .mud-input-control {
+    margin: 0;
+}

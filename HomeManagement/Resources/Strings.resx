@@ -180,6 +180,12 @@
   <data name="Devices_DeleteWidgets" xml:space="preserve">
     <value> Its {0} home screen widgets are removed too.</value>
   </data>
+  <data name="Devices_DeleteChart" xml:space="preserve">
+    <value> Its history chart is removed too.</value>
+  </data>
+  <data name="Devices_DeleteCharts" xml:space="preserve">
+    <value> Its {0} history charts are removed too.</value>
+  </data>
   <data name="Devices_Details" xml:space="preserve">
     <value>Details</value>
   </data>
@@ -1199,5 +1205,53 @@
   </data>
   <data name="History_Hours" xml:space="preserve">
     <value>h</value>
+  </data>
+  <data name="History_Add" xml:space="preserve">
+    <value>Add chart</value>
+  </data>
+  <data name="History_NoCharts" xml:space="preserve">
+    <value>No charts yet</value>
+  </data>
+  <data name="History_NoChartsHint" xml:space="preserve">
+    <value>Add the readings you want to follow, e.g. a temperature or the grid voltage.</value>
+  </data>
+  <data name="History_AllAdded" xml:space="preserve">
+    <value>All readings already have a chart.</value>
+  </data>
+  <data name="History_ChartAdded" xml:space="preserve">
+    <value>Chart added.</value>
+  </data>
+  <data name="History_ChartsAdded" xml:space="preserve">
+    <value>Charts added: {0}.</value>
+  </data>
+  <data name="History_ChartMoved" xml:space="preserve">
+    <value>Chart moved.</value>
+  </data>
+  <data name="History_ChartRemoved" xml:space="preserve">
+    <value>Chart removed.</value>
+  </data>
+  <data name="History_ChartNotFound" xml:space="preserve">
+    <value>Chart not found.</value>
+  </data>
+  <data name="History_DeviceGone" xml:space="preserve">
+    <value>The device no longer exists.</value>
+  </data>
+  <data name="History_RemoveTitle" xml:space="preserve">
+    <value>Remove chart</value>
+  </data>
+  <data name="History_RemoveConfirm" xml:space="preserve">
+    <value>Remove the chart &apos;{0}&apos; of &apos;{1}&apos;? The readings are kept, so you can add it again.</value>
+  </data>
+  <data name="HistoryAdd_Subtitle" xml:space="preserve">
+    <value>Show readings of a device over time.</value>
+  </data>
+  <data name="HistoryAdd_Readings" xml:space="preserve">
+    <value>Readings</value>
+  </data>
+  <data name="HistoryAdd_ReadingsHelp" xml:space="preserve">
+    <value>Each reading gets its own chart. Readings that already have one are not listed.</value>
+  </data>
+  <data name="HistoryAdd_ChooseReading" xml:space="preserve">
+    <value>Choose at least one reading.</value>
   </data>
 </root>

@@ -17,6 +17,7 @@ public static class DeviceExtensions
         builder.Services.AddSingleton<DeviceService>();
         builder.Services.AddSingleton<DashboardWidgetService>();
         builder.Services.AddSingleton<HistoryService>();
+        builder.Services.AddSingleton<HistoryChartService>();
         builder.Services.AddHostedService<DevicePresenceMonitor>();
     }
 }

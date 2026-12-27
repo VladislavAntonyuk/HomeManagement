@@ -12,6 +12,8 @@ namespace HomeManagement.Shared.Api;
 /// </summary>
 public static partial class DisplayFormatter
 {
+    private const string SecondsSuffix = "Seconds";
+
     private const int MaxResultLength = 1000;
 
     public static string FormatAgo(DateTimeOffset value, DateTimeOffset now) => (now - value) switch
@@ -153,6 +155,22 @@ public static partial class DisplayFormatter
         var name = path[(path.LastIndexOf('.') + 1)..];
         return name.StartsWith('$') ? SharedStrings.Value : ToLabel(name);
     }
+
+    /// <summary>
+    /// Names a reading of the history for people, e.g. "solar1.power" as "Solar1 · Power" and "timeRemainingSeconds" as "Time remaining".
+    /// </summary>
+    /// <param name="name">See <see cref="HistoryReading.Name"/>.</param>
+    public static string FormatReadingName(string name)
+    {
+        var readable = IsSecondsReading(name) ? name[..^SecondsSuffix.Length] : name;
+        return string.Join(" · ", readable.Split('.', StringSplitOptions.RemoveEmptyEntries).Select(x => FormatPropertyLabel(x, null)));
+    }
+
+    /// <summary>
+    /// Whether the reading is a duration in seconds, e.g. "timeRemainingSeconds", which is easier to read in hours.
+    /// </summary>
+    public static bool IsSecondsReading(string name)
+        => name.EndsWith(SecondsSuffix, StringComparison.Ordinal) && name.Length > SecondsSuffix.Length;
 
     /// <summary>
     /// Devices name actions as they like, e.g. "start clip garden" or "RESTART"; shows them all as a sentence.

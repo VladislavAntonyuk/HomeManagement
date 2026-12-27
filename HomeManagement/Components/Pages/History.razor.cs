@@ -1,4 +1,7 @@
+using System.Globalization;
 using HomeManagement.Application.DeviceManagement;
+using HomeManagement.Components.Dialogs;
+using HomeManagement.Infrastructure.Database.Entities;
 using HomeManagement.Shared;
 using HomeManagement.Shared.Api;
 using Microsoft.AspNetCore.Components;
@@ -7,29 +10,36 @@ using MudBlazor;
 namespace HomeManagement.Components.Pages;
 
 /// <summary>
-/// Charts of the numeric readings of a device. The device and the period are in the address, so a reload or a paused tab keeps them.
+/// The charts of the readings the user chose, of any device. The period is in the address, so a reload or a paused tab keeps it.
 /// </summary>
-public partial class History(HistoryService history, DeviceService deviceService, DeviceStateStore stateStore, NavigationManager navigation) : LiveComponentBase, IDisposable
+public partial class History(
+    HistoryService history,
+    HistoryChartService chartService,
+    DeviceStateStore stateStore,
+    NavigationManager navigation,
+    IDialogService dialogService,
+    ISnackbar snackbar) : LiveComponentBase, IDisposable
 {
-    private const string SecondsSuffix = "Seconds";
+    private static readonly DialogOptions EditorOptions = new()
+    {
+        BackdropClick = false,
+        FullWidth = true,
+        MaxWidth = MaxWidth.Small,
+        Position = DialogPosition.Center
+    };
 
     // Told apart by people with color blindness, and clear on both the light and the dark theme.
     private const string AverageColor = "#338ced";
     private const string HighestColor = "#e76624";
     private const string LowestColor = "#00a888";
 
-    private readonly HashSet<string> _tables = [];
-    private IReadOnlyList<string>? _keepers;
-    private Dictionary<string, string> _names = [];
-    private List<(string Id, string Name)> _devices = [];
+    private readonly HashSet<int> _tables = [];
+    private IReadOnlyList<string> _keepers = [];
+    private List<HistoryChart>? _chosen;
     private HistoryPeriod _period = HistoryPeriod.Day;
-    private string? _deviceId;
     private DeviceTelemetry? _telemetry;
     private HistorySnapshot? _snapshot;
-    private List<ReadingChart> _charts = [];
-
-    [SupplyParameterFromQuery(Name = "device")]
-    public string? DeviceQuery { get; set; }
+    private List<DeviceCharts> _groups = [];
 
     [SupplyParameterFromQuery(Name = "period")]
     public string? PeriodQuery { get; set; }
@@ -37,8 +47,9 @@ public partial class History(HistoryService history, DeviceService deviceService
     protected override async Task OnInitializedAsync()
     {
         stateStore.TelemetryChanged += OnTelemetryChanged;
-        stateStore.DevicesChanged += OnDevicesChanged;
-        await LoadDevicesAsync();
+        stateStore.DevicesChanged += OnChartsChanged;
+        chartService.ChartsChanged += OnChartsChanged;
+        await LoadAsync();
     }
 
     protected override void OnParametersSet()
@@ -47,69 +58,86 @@ public partial class History(HistoryService history, DeviceService deviceService
         Refresh();
     }
 
-    private async Task LoadDevicesAsync()
+    private async Task LoadAsync()
     {
-        var names = (await deviceService.ListAsync(new SearchRequest())).ToDictionary(x => x.DeviceId, x => x.Name);
-        var keepers = await history.GetKeepersAsync();
-        _names = names;
-        _keepers = keepers;
-        _telemetry = null;
+        var chosen = await chartService.ListAsync();
+        _keepers = await history.GetKeepersAsync();
+        _chosen = chosen;
     }
 
     /// <summary>
-    /// Shows the latest history the hub has; the same one is not read again.
+    /// Shows the latest history the hub has.
     /// </summary>
-    /// <returns>Whether the page changed.</returns>
-    private bool Refresh()
+    private void Refresh()
     {
-        if (_keepers is null)
-        {
-            return false;
-        }
-
         var latest = history.GetLatest(_keepers, _period);
-        var isNew = latest is null || !ReferenceEquals(latest, _telemetry);
-        if (isNew)
+        if (!ReferenceEquals(latest, _telemetry))
         {
             _telemetry = latest;
             _snapshot = latest is null ? null : history.Parse(latest);
-
-            // The history of a deleted device stays until it is too old, but the hub does not show the device any more.
-            _devices = [.. (_snapshot?.Readings ?? [])
-                .Select(x => x.DeviceId)
-                .Distinct()
-                .Where(_names.ContainsKey)
-                .Select(x => (x, _names[x]))
-                .OrderBy(x => x.Item2, StringComparer.CurrentCultureIgnoreCase)];
         }
 
-        var deviceId = _devices.Any(x => x.Id == DeviceQuery) ? DeviceQuery : _devices.Select(x => x.Id).FirstOrDefault();
-        if (!isNew && deviceId == _deviceId)
-        {
-            return false;
-        }
+        var readings = (_snapshot?.Readings ?? []).ToLookup(x => (x.DeviceId, x.Reading));
+        _groups =
+        [
+            .. (_chosen ?? [])
+                .GroupBy(x => x.DeviceId)
+                .Select(x => new DeviceCharts(x.First().Device, [.. x.Select(ToCard)]))
+                .OrderBy(x => x.Device.Name, StringComparer.CurrentCultureIgnoreCase)
+        ];
 
-        _deviceId = deviceId;
-        _charts = _snapshot is null ? [] : [.. _snapshot.Readings.Where(x => x.DeviceId == deviceId).Select(x => ToChart(x, _period, _snapshot))];
-        return true;
+        ChartCard ToCard(HistoryChart chosen) => new(
+            chosen,
+            DisplayFormatter.FormatReadingName(chosen.Name),
+            readings[(chosen.Device.DeviceId, chosen.Reading)].FirstOrDefault() is { } reading ? ToChart(reading, _period, _snapshot!) : null);
     }
 
-    private void SetPeriod(HistoryPeriod period) => Navigate("period", PeriodSlug(period));
-
-    private void SetDevice(string? deviceId) => Navigate("device", deviceId);
-
-    private void Navigate(string parameter, string? value)
-        => navigation.NavigateTo(navigation.GetUriWithQueryParameter(parameter, value), replace: true);
-
-    private void ToggleTable(string key)
+    private async Task AddAsync()
     {
-        if (!_tables.Remove(key))
+        var options = await chartService.GetOptionsAsync();
+        if (options.Count == 0)
         {
-            _tables.Add(key);
+            snackbar.Add(_snapshot is null ? Strings.History_EmptyHint : Strings.History_AllAdded, Severity.Info);
+            return;
+        }
+
+        var dialog = await dialogService.ShowAsync<HistoryChartAddDialog>(
+            Strings.History_Add,
+            new DialogParameters<HistoryChartAddDialog> { { x => x.Options, options } },
+            EditorOptions);
+        if (await dialog.Result is { Canceled: false, Data: IReadOnlyCollection<HistoryChartOption> chosen })
+        {
+            snackbar.Add(await chartService.AddAsync(chosen));
         }
     }
 
-    private string? DeviceName(string? deviceId) => deviceId is null ? null : _names.GetValueOrDefault(deviceId, deviceId);
+    private async Task DeleteAsync(ChartCard card)
+    {
+        if (await dialogService.ConfirmAsync(Strings.History_RemoveTitle, string.Format(Strings.History_RemoveConfirm, card.Title, card.Chosen.Device.Name), Strings.Common_Remove))
+        {
+            snackbar.Add(await chartService.DeleteAsync(card.Chosen.Id), Severity.Warning);
+        }
+    }
+
+    private async Task MoveAsync(ChartCard card, int offset)
+    {
+        var result = await chartService.MoveAsync(card.Chosen.Id, offset);
+        if (!result.IsSuccess)
+        {
+            snackbar.Add(result);
+        }
+    }
+
+    private void SetPeriod(HistoryPeriod period)
+        => navigation.NavigateTo(navigation.GetUriWithQueryParameter("period", PeriodSlug(period)), replace: true);
+
+    private void ToggleTable(int id)
+    {
+        if (!_tables.Remove(id))
+        {
+            _tables.Add(id);
+        }
+    }
 
     private string Summary()
         => _snapshot is null ? Strings.History_Subtitle : string.Format(Strings.History_Updated, _snapshot.ToUtc.ToLocalTime().ToString("g"));
@@ -130,20 +158,17 @@ public partial class History(HistoryService history, DeviceService deviceService
     private string FormatPeriodStart(DateTimeOffset utc) => utc.ToLocalTime().ToString(_period.Resolution < TimeSpan.FromDays(1) ? "g" : "d");
 
     /// <summary>
-    /// Names a reading for people, e.g. "solar1.power" as "Solar1 · Power". Whole seconds, e.g. "timeRemainingSeconds", are shown in hours.
+    /// Whole seconds, e.g. "timeRemainingSeconds", are shown in hours.
     /// </summary>
     private static ReadingChart ToChart(HistoryReading reading, HistoryPeriod period, HistorySnapshot snapshot)
     {
-        var isDuration = reading.Name.EndsWith(SecondsSuffix, StringComparison.Ordinal) && reading.Name.Length > SecondsSuffix.Length;
-        var name = isDuration ? reading.Name[..^SecondsSuffix.Length] : reading.Name;
+        var isDuration = DisplayFormatter.IsSecondsReading(reading.Name);
         var scale = isDuration ? 1 / 3600d : 1;
         var unit = isDuration ? Strings.History_Hours : reading.Unit;
         var points = isDuration
             ? [.. reading.Points.Select(x => x with { Average = x.Average * scale, Min = x.Min * scale, Max = x.Max * scale })]
             : reading.Points;
         return new ReadingChart(
-            $"{reading.DeviceId}/{reading.Reading}",
-            string.Join(" · ", name.Split('.', StringSplitOptions.RemoveEmptyEntries).Select(x => DisplayFormatter.FormatPropertyLabel(x, null))),
             unit,
             reading.Average * scale,
             reading.Min * scale,
@@ -198,9 +223,12 @@ public partial class History(HistoryService history, DeviceService deviceService
 
     private static TimeSeriesChartOptions ToOptions(HistoryPeriod period, string? unit)
     {
+        // The labels are on full hours, and a short one fits on a phone.
+        var isTwelveHourClock = CultureInfo.CurrentCulture.DateTimeFormat.ShortTimePattern.Contains('h');
+        // The last day starts yesterday, so without the day of the week its times look out of order.
         var (labelSpacing, labelFormat) = period.Range.TotalDays switch
         {
-            <= 1 => (TimeSpan.FromHours(4), "t"),
+            <= 1 => (TimeSpan.FromHours(8), isTwelveHourClock ? "ddd h tt" : "ddd HH:mm"),
             <= 7 => (TimeSpan.FromDays(1), "ddd"),
             <= 31 => (TimeSpan.FromDays(7), "d MMM"),
             _ => (TimeSpan.FromDays(60), "d MMM")
@@ -228,17 +256,18 @@ public partial class History(HistoryService history, DeviceService deviceService
     private void OnTelemetryChanged() => UpdateLive(() =>
     {
         // Every device reports all the time; only a new history changes the page.
-        if (_keepers is not null && !ReferenceEquals(history.GetLatest(_keepers, _period), _telemetry) && Refresh())
+        if (_chosen is not null && !ReferenceEquals(history.GetLatest(_keepers, _period), _telemetry))
         {
+            Refresh();
             StateHasChanged();
         }
 
         return Task.CompletedTask;
     });
 
-    private void OnDevicesChanged() => UpdateLive(async () =>
+    private void OnChartsChanged() => UpdateLive(async () =>
     {
-        await LoadDevicesAsync();
+        await LoadAsync();
         Refresh();
         StateHasChanged();
     });
@@ -246,12 +275,16 @@ public partial class History(HistoryService history, DeviceService deviceService
     public void Dispose()
     {
         stateStore.TelemetryChanged -= OnTelemetryChanged;
-        stateStore.DevicesChanged -= OnDevicesChanged;
+        stateStore.DevicesChanged -= OnChartsChanged;
+        chartService.ChartsChanged -= OnChartsChanged;
     }
 
+    private sealed record DeviceCharts(Device Device, IReadOnlyList<ChartCard> Cards);
+
+    /// <param name="Chart">Null when the device reported nothing in the period.</param>
+    private sealed record ChartCard(HistoryChart Chosen, string Title, ReadingChart? Chart);
+
     private sealed record ReadingChart(
-        string Key,
-        string Title,
         string? Unit,
         double Average,
         double Min,

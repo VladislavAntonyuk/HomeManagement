@@ -4,8 +4,8 @@ The hub: the web UI, the REST API for the [HomeManagement.Client](../HomeManagem
 It talks to devices only through the MQTT broker.
 The device protocol is in [DeviceProtocol.md](DeviceProtocol.md).
 
-It runs on an Orange Pi as the `home-management` systemd service and is reachable at `http://home-management.local`.
-The IP camera UI (Frigate) is served through the hub at `http://home-management.local:8080`, see [Cameras](#cameras).
+It runs on an Orange Pi as the `home-management` systemd service and is reachable at `http://home-management.local`, and over [HTTPS](#https) at `https://home-management.local` or its IP address.
+The IP camera UI (Frigate) is served through the hub at `http://home-management.local:8080` and `https://home-management.local:8443`, see [Cameras](#cameras).
 
 ## Deploy
 
@@ -20,13 +20,13 @@ The script:
 1. Publishes the hub for `linux-arm64`.
 2. Replaces the published `appsettings.json` with `appsettings.Development.json`, which holds the hub's secrets and is not committed.
 3. Copies the output to `~/Projects/HomeManagement.new` on the hub, `vladislav@home-management.local` by default; another one is `.\deploy.ps1 -Target user@host`.
-4. Runs `install.sh` there, which writes the `home-management` systemd unit for the user it runs as, swaps the folders and starts the service.
+4. Runs `install.sh` there, which issues the [HTTPS](#https) certificate, writes the `home-management` systemd unit for the user it runs as, swaps the folders and starts the service.
 
 The first deploy on a new system creates the service, so there is nothing to set up by hand.
 The hub needs .NET in `~/.dotnet` or on the `PATH`.
 The database is in `~/.local/share/HomeManagement/home_management.db`, so it is kept between deploys.
 
-The service runs as the deploying user and listens on port 80 with `CAP_NET_BIND_SERVICE`, not as root:
+The service runs as the deploying user and listens on ports 80 and 443 with `CAP_NET_BIND_SERVICE`, not as root:
 
 ```bash
 systemctl status home-management
@@ -36,12 +36,86 @@ journalctl -u home-management -f
 `install.sh` also adds the polkit rule `/etc/polkit-1/rules.d/50-home-management.rules`, which lets that user reboot and shut down the hub without a password.
 The Reboot and Shut down buttons on the Home page need it.
 
+It also sets `net.ipv4.tcp_retries2 = 8` in `/etc/sysctl.d/90-home-management.conf`, for all connections of the machine.
+Linux then gives up on a dead connection after about 100 seconds instead of 15 minutes, so Tailscale reconnects sooner after a short internet drop.
+
 To run the hub by hand instead, after stopping the service:
 
 ```bash
 cd ~/Projects/HomeManagement
 ~/.dotnet/dotnet HomeManagement.dll --urls http://+:5000
 ```
+
+## HTTPS
+
+No public authority issues a certificate for a private IP address or a `.local` name, so the hub has its own certificate authority (CA).
+A phone or PC that trusts the CA opens `https://192.168.50.151` without a warning.
+HTTP keeps working and is not redirected, for the app, MCP clients and devices that do not trust the CA.
+The sign-in is separate for HTTP and HTTPS.
+
+[certificates.sh](certificates.sh) creates the CA at the first deploy and issues the hub's certificate for `home-management.local` and the machine's LAN and Tailscale addresses.
+The `home-management-certificates` timer runs it daily: it renews the certificate 30 days before it expires, or when an address changes, and restarts the hub.
+The files are in `/etc/home-management` and are kept between deploys.
+
+> [!IMPORTANT]
+> `/etc/home-management/ca.key` is the secret of the CA, readable only by root.
+> If it is lost, e.g. after reinstalling the system, a new CA is created and every device must trust it again.
+> The CA can only sign `.local` names and private addresses, so even a stolen key cannot impersonate a public site.
+
+### Trust the CA on a device
+
+Do it once per device, at home.
+The deploy prints the CA's SHA-256 and SHA-1 fingerprints; compare one of them before you trust the certificate, because it is downloaded over HTTP.
+To see them again, run this on the hub:
+
+```bash
+openssl x509 -in /etc/home-management/ca.crt -noout -fingerprint -sha256
+openssl x509 -in /etc/home-management/ca.crt -noout -fingerprint -sha1
+```
+
+Afterwards open the hub with `https://`, e.g. `https://192.168.50.151`, and update your bookmarks.
+Use an IP address or `home-management.local`: the certificate does not cover the `*.ts.net` name of Tailscale.
+
+#### iPhone and iPad
+
+1. In Safari, open `http://192.168.50.151/home-management-ca.crt` and allow the download of the profile.
+2. Open **Settings > General > VPN & Device Management** and tap **Home Management CA**.
+3. Compare the SHA-256 fingerprint under **More Details**, then tap **Install**.
+4. Open **Settings > General > About > Certificate Trust Settings** and turn on **Home Management CA**.
+   Without this step the warning stays.
+
+#### Windows
+
+1. Run in PowerShell, as your own user:
+
+   ```powershell
+   Invoke-WebRequest http://192.168.50.151/home-management-ca.crt -OutFile "$env:TEMP\home-management-ca.crt" -UseBasicParsing
+   Import-Certificate "$env:TEMP\home-management-ca.crt" -CertStoreLocation Cert:\CurrentUser\Root
+   ```
+
+2. Compare the thumbprint (sha1) in the security warning, then click **Yes**.
+3. Close all browser windows and open the hub again.
+
+To remove it, run `certmgr.msc` and delete **Home Management CA** under **Trusted Root Certification Authorities > Certificates**.
+
+#### Mac
+
+1. Download the certificate in Terminal and compare its fingerprint:
+
+   ```bash
+   curl -o /tmp/home-management-ca.crt http://192.168.50.151/home-management-ca.crt
+   openssl x509 -in /tmp/home-management-ca.crt -noout -fingerprint -sha256
+   ```
+
+2. Trust it for your user; macOS asks for your password:
+
+   ```bash
+   security add-trusted-cert -r trustRoot -k ~/Library/Keychains/login.keychain-db /tmp/home-management-ca.crt
+   ```
+
+3. Quit the browser and open the hub again.
+
+To remove it, delete **Home Management CA** from the **login** keychain in Keychain Access.
 
 ## Notifications
 
@@ -80,7 +154,10 @@ On the iPhone, install the ntfy app, set the default server to `http://192.168.5
 
 ## History
 
-The History page shows the numeric readings of a device over the last day, week, month or 6 months.
+The History page shows numeric readings of devices over the last day, week, month or 6 months.
+You choose its charts: `Add chart` adds readings of a device, and the menu of a chart moves or removes it.
+The charts are grouped by device, in the order of the device names, and a chart moves within its device.
+The choice is the same for everyone who uses the hub, like the widgets of the home screen, and removing a chart does not delete its readings.
 Next to the average, every chart has a line of the highest and of the lowest single readings, so short peaks and drops stay visible.
 A gap means the device sent nothing, e.g. because it was offline.
 Every chart can be switched to a table.
@@ -103,9 +180,9 @@ On Windows, for development, the shell is PowerShell.
 
 ## Cameras
 
-The Frigate UI is on port 8080 of every address the hub UI answers on, e.g. `http://home-management.local:8080` or `http://192.168.50.151:8080`.
+The Frigate UI is on port 8080 (HTTP) and 8443 (HTTPS) of every address the hub UI answers on, e.g. `http://192.168.50.151:8080` or `https://192.168.50.151:8443`.
 The IP address also works away from home, through the Tailscale subnet route.
-The hub listens on 8080 (see [install.sh](install.sh)), and the `UiHostsPort` metadata of the Frigate route in `appsettings.json` adds `<UI host>:8080` for the main host and each of `UiHosts`, see [UiHostsPortConfigFilter.cs](Infrastructure/Extensions/UiHostsPortConfigFilter.cs).
+The hub listens on both ports (see [install.sh](install.sh)), and the `UiHostsPorts` metadata of the Frigate route in `appsettings.json` adds them for the main host and each of `UiHosts`, see [UiHostsPortConfigFilter.cs](Infrastructure/Extensions/UiHostsPortConfigFilter.cs).
 Signing in happens on the same address without the port, and the sign-in cookie is sent to every port of that address.
 Set `Cameras:FrigatePublicUrl` to the address you open Frigate at, so detection snapshot links open there too; it defaults to `http://home-management.local:8080`.
 

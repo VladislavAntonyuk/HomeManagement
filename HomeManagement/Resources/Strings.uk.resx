@@ -180,6 +180,12 @@
   <data name="Devices_DeleteWidgets" xml:space="preserve">
     <value> Його віджети на головному екрані теж буде видалено (кількість: {0}).</value>
   </data>
+  <data name="Devices_DeleteChart" xml:space="preserve">
+    <value> Його графік в історії теж буде видалено.</value>
+  </data>
+  <data name="Devices_DeleteCharts" xml:space="preserve">
+    <value> Його графіки в історії теж буде видалено (кількість: {0}).</value>
+  </data>
   <data name="Devices_Details" xml:space="preserve">
     <value>Подробиці</value>
   </data>
@@ -1199,5 +1205,53 @@
   </data>
   <data name="History_Hours" xml:space="preserve">
     <value>год</value>
+  </data>
+  <data name="History_Add" xml:space="preserve">
+    <value>Додати графік</value>
+  </data>
+  <data name="History_NoCharts" xml:space="preserve">
+    <value>Графіків ще немає</value>
+  </data>
+  <data name="History_NoChartsHint" xml:space="preserve">
+    <value>Додайте показники, за якими хочете стежити, наприклад температуру чи напругу в мережі.</value>
+  </data>
+  <data name="History_AllAdded" xml:space="preserve">
+    <value>Усі показники вже мають графік.</value>
+  </data>
+  <data name="History_ChartAdded" xml:space="preserve">
+    <value>Графік додано.</value>
+  </data>
+  <data name="History_ChartsAdded" xml:space="preserve">
+    <value>Додано графіків: {0}.</value>
+  </data>
+  <data name="History_ChartMoved" xml:space="preserve">
+    <value>Графік переміщено.</value>
+  </data>
+  <data name="History_ChartRemoved" xml:space="preserve">
+    <value>Графік прибрано.</value>
+  </data>
+  <data name="History_ChartNotFound" xml:space="preserve">
+    <value>Графік не знайдено.</value>
+  </data>
+  <data name="History_DeviceGone" xml:space="preserve">
+    <value>Цього пристрою більше не існує.</value>
+  </data>
+  <data name="History_RemoveTitle" xml:space="preserve">
+    <value>Видалення графіка</value>
+  </data>
+  <data name="History_RemoveConfirm" xml:space="preserve">
+    <value>Прибрати графік «{0}» пристрою «{1}»? Показники залишаться, тож його можна додати знову.</value>
+  </data>
+  <data name="HistoryAdd_Subtitle" xml:space="preserve">
+    <value>Показуйте, як змінюються показники пристрою.</value>
+  </data>
+  <data name="HistoryAdd_Readings" xml:space="preserve">
+    <value>Показники</value>
+  </data>
+  <data name="HistoryAdd_ReadingsHelp" xml:space="preserve">
+    <value>Кожен показник матиме окремий графік. Показників, які вже мають графік, у списку немає.</value>
+  </data>
+  <data name="HistoryAdd_ChooseReading" xml:space="preserve">
+    <value>Виберіть хоча б один показник.</value>
   </data>
 </root>

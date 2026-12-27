@@ -54,11 +54,11 @@ await using (var dbContext = await app.Services.GetRequiredService<IDbContextFac
 if (!app.Environment.IsDevelopment())
 {
     app.UseExceptionHandler("/Error", createScopeForErrors: true);
-    app.UseHsts();
 }
 
 app.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages: true);
-app.UseHttpsRedirection();
+// No redirect to HTTPS and no HSTS: the hub's certificate comes from the home's own authority,
+// so the app, MCP clients and browsers that do not trust it keep using HTTP.
 app.UseRequestLocalization();
 
 app.UseAuthentication();
@@ -70,6 +70,7 @@ app.UseWebSockets();
 app.UseCameras();
 app.MapStaticAssets();
 app.MapLogin();
+app.MapCertificateAuthority();
 app.MapCultureEndpoint();
 app.MapHomeApi();
 app.MapTerminal();

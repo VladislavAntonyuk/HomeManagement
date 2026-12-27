@@ -14,6 +14,7 @@ public partial class Devices(
     DeviceService deviceService,
     DeviceStateStore deviceStateStore,
     DashboardWidgetService widgetService,
+    HistoryChartService chartService,
     TimeProvider timeProvider) : LiveComponentBase, IDisposable
 {
     // Keeps "seen ... ago" and the device info current between status changes.
@@ -291,6 +292,11 @@ public partial class Devices(
         if (await widgetService.CountForDeviceAsync(device.Id) is var widgets and > 0)
         {
             message += widgets == 1 ? Strings.Devices_DeleteWidget : string.Format(Strings.Devices_DeleteWidgets, widgets);
+        }
+
+        if (await chartService.CountForDeviceAsync(device.Id) is var charts and > 0)
+        {
+            message += charts == 1 ? Strings.Devices_DeleteChart : string.Format(Strings.Devices_DeleteCharts, charts);
         }
 
         if (await dialogService.ConfirmAsync(Strings.Devices_DeleteTitle, message))

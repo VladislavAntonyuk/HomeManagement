@@ -16,7 +16,7 @@ partial class HomeManagementDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261214104921_FrigateClipToggle";
+    public override string LastMigrationId => "20261227143201_HistoryCharts";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -121,6 +121,34 @@ partial class HomeManagementDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("DeviceId");
 
                 b.ToTable("DeviceActions");
+            });
+
+        modelBuilder.Entity("HomeManagement.Infrastructure.Database.Entities.HistoryChart", b =>
+            {
+                b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("INTEGER");
+
+                b.Property<int>("DeviceId")
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
+
+                b.Property<int>("Order")
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("Reading")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
+
+                b.HasKey("Id");
+
+                b.HasIndex("DeviceId", "Reading")
+                    .IsUnique();
+
+                b.ToTable("HistoryCharts");
             });
 
         modelBuilder.Entity("HomeManagement.Infrastructure.Database.Entities.Workflow", b =>
@@ -391,6 +419,17 @@ partial class HomeManagementDbContextModelSnapshot : ModelSnapshot
             {
                 b.HasOne("HomeManagement.Infrastructure.Database.Entities.Device", "Device")
                     .WithMany("Actions")
+                    .HasForeignKey("DeviceId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.Navigation("Device");
+            });
+
+        modelBuilder.Entity("HomeManagement.Infrastructure.Database.Entities.HistoryChart", b =>
+            {
+                b.HasOne("HomeManagement.Infrastructure.Database.Entities.Device", "Device")
+                    .WithMany()
                     .HasForeignKey("DeviceId")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
