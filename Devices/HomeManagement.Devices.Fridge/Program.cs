@@ -13,9 +13,9 @@ using System.Threading;
 namespace HomeManagement.Devices.Fridge;
 
 /// <summary>
-/// Telemetry-only device of HomeManagement/DeviceProtocol.md: publishes its twin, status (with an "offline" last will) and telemetry over MQTT.
+/// Device of HomeManagement/DeviceProtocol.md: publishes its twin, status (with an "offline" last will) and telemetry over MQTT, and restarts on command.
 /// The temperature is read from the Liebherr SmartDevice Home API at every telemetry interval, and the hub answers Get actions from the latest value.
-/// M2Mqtt cannot set correlation data on a publish, so the device has no Post actions.
+/// M2Mqtt cannot read the response topic or set correlation data, so the device cannot answer commands: the hub reports a restart as failed, because the device went offline.
 /// </summary>
 public class Program
 {
@@ -26,12 +26,16 @@ public class Program
 
     private const string InfoKey = "info";
     private const string TemperatureKey = "temperature";
+    private const string RestartKey = "restart";
 
     private const string Online = "online";
     private const string Offline = "offline";
 
     private const int TelemetryIntervalMs = 60000;
     private const int ReconnectDelayMs = 10000;
+
+    // Time for the status to be sent before the device restarts.
+    private const int RestartDelayMs = 1000;
 
     // M2Mqtt only pings after a whole keep alive period without sending anything, so it has to be shorter than the telemetry
     // interval. Otherwise every publish postpones the ping, and a connection that died silently (e.g. a router restart) is never noticed.
@@ -40,14 +44,25 @@ public class Program
     // Restarting recovers from everything the device cannot fix itself, e.g. lost Wi-Fi or low memory.
     private const int MaxDisconnectedMs = 10 * 60 * 1000;
 
+    // Longer than any healthy pass of the main loop. The HTTP timeout does not cover connecting and the TLS handshake, so a request can
+    // block forever, while the MQTT library keeps the connection alive and the device looks online without sending anything.
+    private const int MaxStuckMs = 3 * 60 * 1000;
+    private const int WatchdogIntervalMs = 10000;
+
     private static readonly string StatusTopic = Topic("status");
+    private static readonly string RestartTopic = Topic("commands/" + RestartKey);
 
     // Ticks instead of DateTime.UtcNow, because the clock is only set once Wi-Fi syncs the time.
     private static long _bootTicks;
 
+    // When the main loop last made progress, checked by the watchdog.
+    private static long _progressTicks;
+
     public static void Main()
     {
         _bootTicks = Environment.TickCount64;
+        _progressTicks = _bootTicks;
+        new Thread(RunWatchdog).Start();
 
         Debug.WriteLine("Connecting to Wi-Fi...");
         using (var cts = new CancellationTokenSource(60000))
@@ -68,6 +83,7 @@ public class Program
 
         while (true)
         {
+            _progressTicks = Environment.TickCount64;
             if (client is not { IsConnected: true })
             {
                 Close(client);
@@ -106,6 +122,22 @@ public class Program
     }
 
     /// <summary>
+    /// Restarts the device when the main loop is stuck.
+    /// </summary>
+    private static void RunWatchdog()
+    {
+        while (true)
+        {
+            Thread.Sleep(WatchdogIntervalMs);
+            if (Environment.TickCount64 - _progressTicks >= MaxStuckMs)
+            {
+                Debug.WriteLine("The main loop is stuck. Restarting.");
+                Power.RebootDevice();
+            }
+        }
+    }
+
+    /// <summary>
     /// Connects a new client every time: a client whose connection was lost is not reused.
     /// </summary>
     private static MqttClient TryConnect()
@@ -117,6 +149,8 @@ public class Program
             {
                 ProtocolVersion = MqttProtocolVersion.Version_5
             };
+
+            client.MqttMsgPublishReceived += OnMessageReceived;
 
             var result = client.Connect(
                 DeviceId,
@@ -136,6 +170,8 @@ public class Program
                 Close(client);
                 return null;
             }
+
+            client.Subscribe(new[] { RestartTopic }, new[] { MqttQoSLevel.AtLeastOnce });
         }
         catch (Exception e)
         {
@@ -152,6 +188,29 @@ public class Program
 
         Close(client);
         return null;
+    }
+
+    private static void OnMessageReceived(object sender, MqttMsgPublishEventArgs e)
+    {
+        if (e.Topic != RestartTopic)
+        {
+            return;
+        }
+
+        var client = (MqttClient)sender;
+
+        // The library sends and acknowledges messages while this handler returns, so the restart has to wait on another thread.
+        new Thread(() => Restart(client)).Start();
+    }
+
+    private static void Restart(MqttClient client)
+    {
+        Debug.WriteLine("Restarting on command.");
+
+        // The last will is only sent when the broker notices the lost connection.
+        TryPublish(client, StatusTopic, Offline);
+        Thread.Sleep(RestartDelayMs);
+        Power.RebootDevice();
     }
 
     private static void Close(MqttClient client)
@@ -191,6 +250,7 @@ public class Program
     {
         var actions = new ArrayList
         {
+            Action("RESTART", "Post", RestartKey),
             Action("Temperature", "Get", TemperatureKey)
         };
 

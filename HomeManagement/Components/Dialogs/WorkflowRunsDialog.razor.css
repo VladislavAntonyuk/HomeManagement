@@ -1,0 +1,192 @@
+.workflow-runs {
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+    font-size: 0.875rem;
+    line-height: 1.45;
+}
+
+.workflow-runs-section {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    min-width: 0;
+}
+
+.workflow-runs ul,
+.workflow-runs ol {
+    display: flex;
+    flex-direction: column;
+    gap: 0.625rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.workflow-state {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    padding: 0.75rem 0.875rem;
+    border-radius: 12px;
+    background: var(--mud-palette-background-gray);
+}
+
+.workflow-state-summary {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.625rem;
+    font-weight: 600;
+}
+
+.workflow-state-triggers {
+    padding-top: 0.75rem !important;
+    border-top: 1px solid var(--mud-palette-lines-default);
+}
+
+.workflow-state-operator {
+    display: block;
+    margin: 0 0 0.625rem 1.875rem;
+    font-size: 0.6875rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    color: var(--mud-palette-tertiary);
+}
+
+.workflow-line {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.625rem;
+}
+
+.workflow-line-text {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 0.125rem;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.workflow-detail {
+    max-height: 10rem;
+    overflow: auto;
+    white-space: pre-line;
+    font-size: 0.8125rem;
+    color: var(--mud-palette-text-secondary);
+}
+
+/* The accent colors are too light for text on a light background, so mix them with the text color. */
+.workflow-status {
+    --workflow-status-color: var(--mud-palette-text-secondary);
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    font-weight: 600;
+    color: color-mix(in srgb, var(--workflow-status-color) 55%, var(--mud-palette-text-primary));
+}
+
+/* The icon font leaves space around the icon; without it the icon lines up with the text above. */
+.workflow-line .workflow-status ::deep .mud-icon-root {
+    margin-inline-start: -0.125rem;
+}
+
+.workflow-status-success {
+    --workflow-status-color: var(--mud-palette-success);
+}
+
+.workflow-status-error {
+    --workflow-status-color: var(--mud-palette-error);
+}
+
+.workflow-status-warning {
+    --workflow-status-color: var(--mud-palette-warning);
+}
+
+.workflow-status-info {
+    --workflow-status-color: var(--mud-palette-info);
+}
+
+.workflow-runs-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 2rem 1rem;
+    text-align: center;
+    border-radius: 12px;
+    border: 1px dashed var(--mud-palette-lines-default);
+}
+
+.workflow-run-item {
+    overflow: hidden;
+    border-radius: 12px;
+    border: 1px solid var(--mud-palette-lines-default);
+}
+
+.workflow-run-item-error {
+    border-color: color-mix(in srgb, var(--mud-palette-error) 55%, transparent);
+    background: color-mix(in srgb, var(--mud-palette-error) 6%, transparent);
+}
+
+.workflow-run-header {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.625rem;
+    width: 100%;
+    padding: 0.625rem 0.875rem;
+    font: inherit;
+    color: inherit;
+    text-align: start;
+    background: none;
+    border: 0;
+    border-radius: 12px;
+    cursor: pointer;
+}
+
+.workflow-run-header:hover {
+    background: var(--mud-palette-action-default-hover);
+}
+
+.workflow-run-header:focus-visible {
+    outline: 2px solid var(--mud-palette-primary);
+    outline-offset: -2px;
+}
+
+.workflow-run-title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 0.5rem;
+}
+
+.workflow-error {
+    white-space: pre-line;
+    color: color-mix(in srgb, var(--mud-palette-error) 70%, var(--mud-palette-text-primary));
+}
+
+.workflow-error-short {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+}
+
+.workflow-run-details {
+    display: flex;
+    flex-direction: column;
+    gap: 0.625rem;
+    padding: 0.75rem 0.875rem 0.875rem;
+    border-top: 1px solid var(--mud-palette-lines-default);
+}
+
+.workflow-run-result {
+    max-height: 12rem;
+    margin-top: 0.25rem;
+    padding: 0.5rem 0.625rem;
+    overflow: auto;
+    white-space: pre-line;
+    font-size: 0.8125rem;
+    border-radius: 8px;
+    background: var(--mud-palette-background-gray);
+}

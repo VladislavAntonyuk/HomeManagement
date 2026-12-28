@@ -17,21 +17,54 @@ public partial class WorkflowRunner(
     IDbContextFactory<HomeManagementDbContext> dbContextFactory,
     DeviceActionExecutor deviceActionExecutor,
     NotificationDispatcher notifications,
+    WorkflowRunHistoryService history,
     ILogger<WorkflowRunner> logger)
 {
     private const string LastStepPrefix = "LastStep.";
 
-    /// <param name="placeholders">The {Trigger.*} placeholders of the trigger that started the workflow.</param>
-    public async Task<WorkflowExecutionResult> RunAsync(Workflow workflow, IReadOnlyDictionary<string, string?>? placeholders = null, CancellationToken token = default)
+    /// <summary>
+    /// Runs the steps in their order and records the run. A step that fails does not stop the ones after it.
+    /// </summary>
+    public async Task<WorkflowExecutionResult> RunAsync(Workflow workflow, WorkflowRunOrigin origin, CancellationToken token = default)
+    {
+        var steps = await GetStepsAsync(workflow.Id, token);
+        var recorder = history.Record(workflow.Id, origin, steps);
+        try
+        {
+            var result = await RunStepsAsync(workflow, steps, origin.Placeholders, recorder, token);
+            await recorder.CompleteAsync();
+            return result;
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            await recorder.InterruptAsync();
+            throw;
+        }
+        catch (Exception ex)
+        {
+            await recorder.FailAsync(ex);
+            throw;
+        }
+    }
+
+    private async Task<List<WorkflowStep>> GetStepsAsync(int workflowId, CancellationToken token)
     {
         await using var dbContext = await dbContextFactory.CreateDbContextAsync(token);
-        var steps = await dbContext.Set<WorkflowStep>()
-            .Where(x => x.WorkflowId == workflow.Id)
+        return await dbContext.Set<WorkflowStep>()
+            .Where(x => x.WorkflowId == workflowId)
             .Include(x => ((DeviceActionStep)x).DeviceAction)
             .ThenInclude(x => x.Device)
             .OrderBy(x => x.Order)
             .ToListAsync(token);
+    }
 
+    private async Task<WorkflowExecutionResult> RunStepsAsync(
+        Workflow workflow,
+        List<WorkflowStep> steps,
+        IReadOnlyDictionary<string, string?>? placeholders,
+        WorkflowRunRecorder recorder,
+        CancellationToken token)
+    {
         var executedSteps = 0;
         List<string> errors = [];
         Dictionary<string, string?> values = new(placeholders ?? new Dictionary<string, string?>(), StringComparer.OrdinalIgnoreCase)
@@ -42,6 +75,7 @@ public partial class WorkflowRunner(
         foreach (var (index, step) in steps.Index())
         {
             token.ThrowIfCancellationRequested();
+            await recorder.StartStepAsync(index);
 
             StepOutcome outcome = step switch
             {
@@ -50,6 +84,7 @@ public partial class WorkflowRunner(
                 NotifyStep notify => await NotifyAsync(notify, values, token)
             };
 
+            recorder.EndStep(index, outcome);
             switch (outcome)
             {
                 case StepSucceeded succeeded:

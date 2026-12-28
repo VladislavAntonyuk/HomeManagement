@@ -6,6 +6,7 @@ using HomeManagement.Shared;
 using HomeManagement.Shared.Api;
 using Microsoft.AspNetCore.Components;
 using MudBlazor;
+using MudBlazor.Charts;
 
 namespace HomeManagement.Components.Pages;
 
@@ -32,6 +33,9 @@ public partial class History(
     private const string AverageColor = "#338ced";
     private const string HighestColor = "#e76624";
     private const string LowestColor = "#00a888";
+
+    // Sortable and the same in every language, so it can be read back.
+    private const string TooltipTimeFormat = "s";
 
     private readonly HashSet<int> _tables = [];
     private IReadOnlyList<string> _keepers = [];
@@ -155,7 +159,56 @@ public partial class History(
 
     private static string FormatTime(DateTimeOffset utc) => utc.ToLocalTime().ToString("g");
 
-    private string FormatPeriodStart(DateTimeOffset utc) => utc.ToLocalTime().ToString(_period.Resolution < TimeSpan.FromDays(1) ? "g" : "d");
+    /// <summary>
+    /// What a point covers, e.g. "28 Dec" and "12:00 - 13:00"; no time when it covers a whole day.
+    /// </summary>
+    private (string Day, string? Time) FormatPoint(DateTime localStart)
+    {
+        var day = localStart.ToString("d MMM");
+        if (_period.Resolution >= TimeSpan.FromDays(1))
+        {
+            return (day, null);
+        }
+
+        // The last point is not over yet.
+        var end = _period.GetPointEnd(localStart);
+        if (_snapshot is not null && end > _snapshot.ToUtc.LocalDateTime)
+        {
+            end = _snapshot.ToUtc.LocalDateTime;
+        }
+
+        return (day, $"{localStart:t} - {end:t}");
+    }
+
+    private static DateTime ParseTooltipTime(string localStart)
+        => DateTime.ParseExact(localStart, TooltipTimeFormat, CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// Keeps the tooltip inside the chart, also on a phone, where it takes half of the width.
+    /// </summary>
+    private ChartTooltipAnchorPositionX GetTooltipAnchor(DateTime localStart)
+    {
+        var position = _snapshot is null ? 0.5 : (localStart - _snapshot.FromUtc.LocalDateTime) / (_snapshot.ToUtc - _snapshot.FromUtc);
+        return position switch
+        {
+            < 0.3 => ChartTooltipAnchorPositionX.Start,
+            > 0.7 => ChartTooltipAnchorPositionX.End,
+            _ => ChartTooltipAnchorPositionX.Center
+        };
+    }
+
+    private static string SeriesName(string color) => color switch
+    {
+        HighestColor => Strings.History_Highest,
+        LowestColor => Strings.History_Lowest,
+        _ => Strings.History_Average
+    };
+
+    private string PointNote()
+        => _period == HistoryPeriod.Day ? Strings.History_PointHour
+            : _period == HistoryPeriod.Week ? Strings.History_PointTwoHours
+            : _period == HistoryPeriod.Month ? Strings.History_PointEightHours
+            : Strings.History_PointDay;
 
     /// <summary>
     /// Whole seconds, e.g. "timeRemainingSeconds", are shown in hours.
@@ -181,7 +234,7 @@ public partial class History(
                 ToSeries(Strings.History_Average, points, x => x.Average, snapshot, period.Resolution),
                 ToSeries(Strings.History_Lowest, points, x => x.Min, snapshot, period.Resolution)
             ],
-            ToOptions(period, unit));
+            ToOptions(period));
     }
 
     /// <summary>
@@ -221,7 +274,7 @@ public partial class History(
             => chartPoints.Add(new ChartPoint<double>(time.LocalDateTime, value(neighbor)) { HasValue = false });
     }
 
-    private static TimeSeriesChartOptions ToOptions(HistoryPeriod period, string? unit)
+    private static TimeSeriesChartOptions ToOptions(HistoryPeriod period)
     {
         // The labels are on full hours, and a short one fits on a phone.
         var isTwelveHourClock = CultureInfo.CurrentCulture.DateTimeFormat.ShortTimePattern.Contains('h');
@@ -244,9 +297,8 @@ public partial class History(
             TimeLabelSpacing = labelSpacing,
             TimeLabelSpacingRounding = true,
             TimeLabelFormat = labelFormat,
-            TooltipTimeLabelFormat = period.Resolution < TimeSpan.FromDays(1) ? "g" : "d",
-            TooltipTitleFormat = $"{{{{SERIES_NAME}}}}: {{{{Y_AXIS_VALUE}}}}{(unit is null ? null : $" {unit}")}",
-            TooltipSubtitleFormat = "{{X_VALUE}}",
+            // The tooltip of the page turns it into the time the point covers.
+            TooltipTimeLabelFormat = TooltipTimeFormat,
             ShowToolTipsOnTouch = true
         };
     }

@@ -1,3 +1,4 @@
+using HomeManagement.Infrastructure.Database.Entities;
 using MudBlazor;
 
 namespace HomeManagement.Components.Shared;
@@ -16,4 +17,22 @@ public static class WorkflowIcons
     public const string DeviceActionStep = Icons.Material.Rounded.PlayCircle;
     public const string DelayStep = Icons.Material.Rounded.HourglassEmpty;
     public const string NotifyStep = Icons.Material.Rounded.Notifications;
+    public const string History = Icons.Material.Rounded.History;
+    public const string Failed = Icons.Material.Rounded.Error;
+    public const string Interrupted = Icons.Material.Rounded.Warning;
+
+    public static string Of(WorkflowTriggerSnapshot trigger) => trigger switch
+    {
+        DateTriggerSnapshot => DateTrigger,
+        TimeTriggerSnapshot => TimeTrigger,
+        DeviceResultTriggerSnapshot => DeviceValueTrigger,
+        DeviceStatusTriggerSnapshot => DeviceStatusTrigger
+    };
+
+    public static string Of(WorkflowStepSnapshot step) => step switch
+    {
+        DeviceActionStepSnapshot => DeviceActionStep,
+        DelayStepSnapshot => DelayStep,
+        NotifyStepSnapshot => NotifyStep
+    };
 }

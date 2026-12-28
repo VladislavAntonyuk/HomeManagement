@@ -1,6 +1,5 @@
 ﻿using HomeManagement.Application;
 using HomeManagement.Application.DeviceManagement;
-using HomeManagement.Application.Notifications;
 using HomeManagement.Application.Workflows;
 using HomeManagement.Components.Dialogs;
 using HomeManagement.Components.Shared;
@@ -15,8 +14,9 @@ public partial class Workflows(
     ISnackbar snackbar,
     IDialogService dialogService,
     WorkflowService workflowService,
+    WorkflowRunHistoryService history,
     DeviceService deviceService,
-    TimeProvider timeProvider) : ComponentBase
+    TimeProvider timeProvider) : LiveComponentBase, IDisposable
 {
     private static readonly DialogOptions EditorOptions = new()
     {
@@ -26,15 +26,71 @@ public partial class Workflows(
         BackdropClick = false
     };
 
+    private static readonly DialogOptions RunsOptions = new()
+    {
+        FullWidth = true,
+        MaxWidth = MaxWidth.Small,
+        Position = DialogPosition.Center,
+        CloseOnEscapeKey = true
+    };
+
     private readonly HashSet<int> _runningWorkflows = [];
+    private LiveRefresh? _refresh;
+    private Dictionary<int, WorkflowRun> _latestRuns = [];
     private List<Workflow>? _workflows;
     private string? _search;
 
     private DateTimeOffset Now => timeProvider.GetUtcNow();
 
-    protected override Task OnInitializedAsync() => ReloadAsync();
+    protected override Task OnInitializedAsync()
+    {
+        history.RunsChanged += OnRunsChanged;
+        return ReloadAsync();
+    }
 
-    private async Task ReloadAsync() => _workflows = await workflowService.GetWorkflowsAsync();
+    private Task ReloadAsync() => (_refresh ??= new LiveRefresh(LoadAsync)).RunAsync();
+
+    private async Task LoadAsync()
+    {
+        var latestRuns = await history.GetLatestAsync();
+        _workflows = await workflowService.GetWorkflowsAsync();
+        _latestRuns = latestRuns;
+    }
+
+    private void OnRunsChanged(int workflowId) => UpdateLive(async () =>
+    {
+        await ReloadAsync();
+        StateHasChanged();
+    });
+
+    /// <summary>
+    /// When the workflow last ran, and that it failed, so the user does not have to open the history of every workflow.
+    /// </summary>
+    private (string Icon, string Kind, string Text) DescribeLastRun(Workflow workflow)
+    {
+        var ago = DisplayFormatter.FormatAgo(workflow.LastTriggeredAtUtc, Now);
+        return _latestRuns.GetValueOrDefault(workflow.Id)?.Status switch
+        {
+            WorkflowRunStatus.Running => (WorkflowIcons.History, "info", Strings.Common_Running),
+            WorkflowRunStatus.Failed => (WorkflowIcons.Failed, "error", string.Format(Strings.Workflows_LastRunFailed, ago)),
+            WorkflowRunStatus.Interrupted => (WorkflowIcons.Interrupted, "warning", string.Format(Strings.Workflows_LastRunInterrupted, ago)),
+            _ => (WorkflowIcons.History, "neutral", string.Format(Strings.Workflows_LastRun, ago))
+        };
+    }
+
+    private static string LastRunTitle(Workflow workflow) => workflow.LastTriggeredAtUtc is { } lastRun
+        ? $"{Strings.WorkflowRuns_Title} · {lastRun.ToLocalTime():G}"
+        : Strings.WorkflowRuns_Title;
+
+    private Task ShowRunsAsync(Workflow workflow)
+    {
+        var parameters = new DialogParameters<WorkflowRunsDialog>
+        {
+            { x => x.WorkflowId, workflow.Id },
+            { x => x.WorkflowName, workflow.Name }
+        };
+        return dialogService.ShowAsync<WorkflowRunsDialog>(Strings.WorkflowRuns_Title, parameters, RunsOptions);
+    }
 
     private IEnumerable<Workflow> FilteredWorkflows()
     {
@@ -48,30 +104,6 @@ public partial class Workflows(
     private string Summary() => _workflows is null
         ? Strings.Common_Loading
         : string.Format(Strings.Workflows_Summary, _workflows.Count(x => x.IsEnabled), _workflows.Count);
-
-    private static string TriggerIcon(WorkflowTrigger trigger) => trigger switch
-    {
-        DateTrigger => WorkflowIcons.DateTrigger,
-        TimeTrigger => WorkflowIcons.TimeTrigger,
-        DeviceResultTrigger => WorkflowIcons.DeviceValueTrigger,
-        DeviceStatusTrigger => WorkflowIcons.DeviceStatusTrigger
-    };
-
-    private static string StepIcon(WorkflowStep step) => step switch
-    {
-        DeviceActionStep => WorkflowIcons.DeviceActionStep,
-        DelayStep => WorkflowIcons.DelayStep,
-        NotifyStep => WorkflowIcons.NotifyStep
-    };
-
-    private static string FormatStep(WorkflowStep step) => step switch
-    {
-        DeviceActionStep { DeviceAction.Parameter: { } parameter, Value: { } value } action
-            => $"{action.DeviceAction.Device.Name}: {action.DeviceAction.Action} = {parameter.FormatValue(value)}",
-        DeviceActionStep action => $"{action.DeviceAction.Device.Name}: {action.DeviceAction.Action}",
-        DelayStep delay => string.Format(Strings.Workflows_StepWait, DisplayFormatter.FormatDuration(delay.Delay)),
-        NotifyStep notify => string.Format(Strings.Workflows_StepNotify, notify.Title, string.Join(", ", notify.Channels.Split().Select(x => x.DisplayName())))
-    };
 
     private async Task SetEnabledAsync(Workflow workflow, bool enabled)
         => await SaveAsync(() => workflowService.SetEnabledAsync(workflow.Id, enabled));
@@ -105,7 +137,7 @@ public partial class Workflows(
 
         try
         {
-            var result = await workflowService.RunAsync(workflow.Id);
+            var result = await workflowService.RunAsync(workflow.Id, WorkflowRunSource.WebUi);
             snackbar.Add(result, Severity.Warning, requireInteraction: !result.IsSuccess);
         }
         finally
@@ -135,4 +167,6 @@ public partial class Workflows(
                 x.Id,
                 x.Name,
                 [.. x.Actions.OrderBy(a => a.Action, StringComparer.CurrentCultureIgnoreCase).Select(a => new ActionOption(a.Id, a.Action, a.Parameter))]))];
+
+    public void Dispose() => history.RunsChanged -= OnRunsChanged;
 }

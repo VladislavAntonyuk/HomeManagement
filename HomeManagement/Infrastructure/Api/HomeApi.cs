@@ -4,6 +4,7 @@ using HomeManagement.Application.DeviceManagement;
 using HomeManagement.Application.Workflows;
 using HomeManagement.Cameras;
 using HomeManagement.DeviceSdk;
+using HomeManagement.Infrastructure.Database.Entities;
 using HomeManagement.Shared;
 using HomeManagement.Shared.Api;
 using Microsoft.AspNetCore.Http.HttpResults;
@@ -70,7 +71,7 @@ public static class HomeApi
         int workflowId,
         WorkflowService workflowService,
         CancellationToken token)
-        => ToHttpResult(await workflowService.RunAsync(workflowId, token));
+        => ToHttpResult(await workflowService.RunAsync(workflowId, WorkflowRunSource.Api, token));
 
     private static async Task<Results<Ok<OperationResultDto>, ProblemHttpResult>> SetWorkflowEnabledAsync(
         int workflowId,

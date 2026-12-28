@@ -37,11 +37,12 @@ public class WorkflowTriggerService(
     private TimeZoneInfo? _timeZone;
 
     // Start of the previous check: events that arrived after it are new for a trigger checked for the first time.
-    private DateTimeOffset _previousCheckUtc;
+    // Kept as ticks, so GetStateAsync can read it from another thread.
+    private long _previousCheckUtcTicks;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        _previousCheckUtc = timeProvider.GetUtcNow();
+        Volatile.Write(ref _previousCheckUtcTicks, timeProvider.GetUtcNow().UtcTicks);
         deviceStateStore.StatusChanged += OnDeviceChanged;
         deviceStateStore.TelemetryChanged += OnDeviceChanged;
         try
@@ -52,6 +53,9 @@ public class WorkflowTriggerService(
         {
             deviceStateStore.StatusChanged -= OnDeviceChanged;
             deviceStateStore.TelemetryChanged -= OnDeviceChanged;
+
+            // The runs are cancelled with this service; let them record it before the hub stops.
+            await Task.WhenAll(_runningWorkflows.Values).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
         }
     }
 
@@ -122,15 +126,9 @@ public class WorkflowTriggerService(
     private async Task ProcessWorkflowsAsync(WorkflowAutomationOptions options, bool deviceChangesOnly, CancellationToken token)
     {
         await using var dbContext = await dbContextFactory.CreateDbContextAsync(token);
-        var timeZone = GetTimeZone(options.TimeZoneId);
         var nowUtc = timeProvider.GetUtcNow();
-        var tick = new TriggerTick(
-            TimeZoneInfo.ConvertTime(nowUtc, timeZone),
-            timeZone,
-            options,
-            TimeSpan.FromTicks(Math.Max(MinAtTimeGracePeriod.Ticks, GetCheckInterval(options).Ticks * 3)),
-            _previousCheckUtc);
-        _previousCheckUtc = nowUtc;
+        var tick = CreateTick(options, nowUtc);
+        Volatile.Write(ref _previousCheckUtcTicks, nowUtc.UtcTicks);
 
         var query = dbContext.Workflows
             .AsTracking()
@@ -143,7 +141,7 @@ public class WorkflowTriggerService(
 
         var workflows = await query.ToListAsync(token);
 
-        List<(Workflow Workflow, IReadOnlyDictionary<string, string?> Placeholders)> runs = [];
+        List<(Workflow Workflow, WorkflowRunOrigin Origin)> runs = [];
         foreach (var workflow in workflows)
         {
             if (_runningWorkflows.ContainsKey(workflow.Id))
@@ -151,10 +149,15 @@ public class WorkflowTriggerService(
                 continue;
             }
 
-            var (evaluation, hasEvent, placeholders) = await EvaluateTriggersAsync(workflow, tick, token);
-            if (evaluation is not { } isMatched)
+            var evaluations = await EvaluateTriggersAsync(workflow, tick, token);
+            foreach (var evaluation in evaluations)
             {
-                // A device status is not known yet, e.g. right after the hub started. Keep the previous state, so the workflow does not run again.
+                evaluation.Remember?.Invoke();
+            }
+
+            if (Combine(workflow.ConditionOperator, evaluations.Select(x => x.IsMatched)) is not { } isMatched)
+            {
+                // A device status or value is not known, e.g. right after the hub started. Keep the previous state, so the workflow does not run again.
                 continue;
             }
 
@@ -164,26 +167,103 @@ public class WorkflowTriggerService(
             // An event, e.g. a device going offline, runs the workflow even when the triggers also matched on the previous check.
             // Repeating while matched happens only on the regular check, not on every device change.
             var repeats = workflow.RepeatWhileMatched && !deviceChangesOnly;
-            if (!isMatched || (wasMatched && !repeats && !hasEvent))
+            if (!isMatched || (wasMatched && !repeats && !HasEvent(evaluations)))
             {
                 continue;
             }
 
             workflow.LastTriggeredAtUtc = nowUtc;
-            runs.Add((workflow, placeholders));
+            runs.Add((workflow, CreateOrigin(workflow, evaluations)));
         }
 
         await dbContext.SaveChangesAsync(token);
 
-        foreach (var (workflow, placeholders) in runs)
+        foreach (var (workflow, origin) in runs)
         {
-            StartRun(workflow, placeholders, token);
+            StartRun(workflow, origin, token);
         }
     }
 
-    private void StartRun(Workflow workflow, IReadOnlyDictionary<string, string?> placeholders, CancellationToken token)
+    /// <summary>
+    /// Evaluates the triggers of a workflow the way the next check would, to show why it does or does not run.
+    /// It changes nothing: no trigger remembers this evaluation and no device gets a command.
+    /// </summary>
+    /// <returns>Null when the workflow does not exist.</returns>
+    public async Task<WorkflowTriggerState?> GetStateAsync(int workflowId, CancellationToken token = default)
     {
-        var run = RunAsync(workflow, placeholders, token);
+        await using var dbContext = await dbContextFactory.CreateDbContextAsync(token);
+        if (await dbContext.Workflows.WithTriggers().FirstOrDefaultAsync(x => x.Id == workflowId, token) is not { } workflow)
+        {
+            return null;
+        }
+
+        var options = optionsMonitor.CurrentValue;
+        var evaluations = await EvaluateTriggersAsync(workflow, CreateTick(options, timeProvider.GetUtcNow()) with { IsPreview = true }, token);
+        return new WorkflowTriggerState(
+            GetReadiness(workflow, options, evaluations),
+            workflow.ConditionOperator,
+            [
+                .. workflow.Triggers.Zip(evaluations, (trigger, evaluation) => new WorkflowTriggerCheck(
+                    WorkflowTriggerSnapshot.Of(trigger),
+                    evaluation switch
+                    {
+                        { Problem: not null } => WorkflowTriggerMatch.Unknown,
+                        { IsMatched: true } => WorkflowTriggerMatch.Matched,
+                        { IsHandledEvent: true } => WorkflowTriggerMatch.Handled,
+                        _ => WorkflowTriggerMatch.NotMatched
+                    },
+                    evaluation.CurrentValue,
+                    evaluation.Problem))
+            ]);
+    }
+
+    private WorkflowReadiness GetReadiness(Workflow workflow, WorkflowAutomationOptions options, IReadOnlyList<TriggerEvaluation> evaluations)
+    {
+        if (workflow.Triggers.Count == 0)
+        {
+            return WorkflowReadiness.Manual;
+        }
+
+        if (!workflow.IsEnabled)
+        {
+            return WorkflowReadiness.Disabled;
+        }
+
+        if (!options.Enabled)
+        {
+            return WorkflowReadiness.AutomationOff;
+        }
+
+        if (_runningWorkflows.ContainsKey(workflow.Id))
+        {
+            return WorkflowReadiness.Running;
+        }
+
+        return Combine(workflow.ConditionOperator, evaluations.Select(x => x.IsMatched)) switch
+        {
+            null => WorkflowReadiness.Unknown,
+            true when workflow.WasMatched != true || HasEvent(evaluations) => WorkflowReadiness.Due,
+            true => workflow.RepeatWhileMatched ? WorkflowReadiness.Repeats : WorkflowReadiness.WaitsForEnd,
+            false => Combine(workflow.ConditionOperator, evaluations.Select(x => x.IsHandledEvent ? true : x.IsMatched)) == true
+                ? WorkflowReadiness.WaitsForNextEvent
+                : WorkflowReadiness.NotMatched
+        };
+    }
+
+    private TriggerTick CreateTick(WorkflowAutomationOptions options, DateTimeOffset nowUtc)
+    {
+        var timeZone = GetTimeZone(options.TimeZoneId);
+        return new TriggerTick(
+            TimeZoneInfo.ConvertTime(nowUtc, timeZone),
+            timeZone,
+            options,
+            TimeSpan.FromTicks(Math.Max(MinAtTimeGracePeriod.Ticks, GetCheckInterval(options).Ticks * 3)),
+            new DateTimeOffset(Volatile.Read(ref _previousCheckUtcTicks), TimeSpan.Zero));
+    }
+
+    private void StartRun(Workflow workflow, WorkflowRunOrigin origin, CancellationToken token)
+    {
+        var run = RunAsync(workflow, origin, token);
         _runningWorkflows[workflow.Id] = run;
         _ = run.ContinueWith(
             _ => _runningWorkflows.TryRemove(new KeyValuePair<int, Task>(workflow.Id, run)),
@@ -192,11 +272,11 @@ public class WorkflowTriggerService(
             TaskScheduler.Default);
     }
 
-    private async Task RunAsync(Workflow workflow, IReadOnlyDictionary<string, string?> placeholders, CancellationToken token)
+    private async Task RunAsync(Workflow workflow, WorkflowRunOrigin origin, CancellationToken token)
     {
         try
         {
-            var result = await workflowRunner.RunAsync(workflow, placeholders, token);
+            var result = await workflowRunner.RunAsync(workflow, origin, token);
             if (!result.IsSuccessful)
             {
                 logger.LogWarning(
@@ -211,48 +291,59 @@ public class WorkflowTriggerService(
         }
     }
 
-    /// <returns>
-    /// Whether the triggers match, or null when the result depends on a trigger that cannot be evaluated yet,
-    /// whether a matching trigger is an event that happened since the previous check, and the {Trigger.*} placeholders.
-    /// </returns>
-    private async Task<(bool? IsMatched, bool HasEvent, IReadOnlyDictionary<string, string?> Placeholders)> EvaluateTriggersAsync(
-        Workflow workflow,
-        TriggerTick tick,
-        CancellationToken token)
+    private async Task<List<TriggerEvaluation>> EvaluateTriggersAsync(Workflow workflow, TriggerTick tick, CancellationToken token)
+    {
+        List<TriggerEvaluation> evaluations = [with(capacity: workflow.Triggers.Count)];
+        foreach (var trigger in workflow.Triggers)
+        {
+            evaluations.Add(await EvaluateAsync(trigger, tick, token));
+        }
+
+        return evaluations;
+    }
+
+    /// <summary>
+    /// Three-valued logic: an unknown trigger, null, decides the result only when the known triggers do not.
+    /// </summary>
+    private static bool? Combine(WorkflowConditionOperator op, IEnumerable<bool?> matches)
+    {
+        var results = matches.ToHashSet();
+        return op is WorkflowConditionOperator.Or
+            ? results.Contains(true) ? true : results.Contains(null) ? null : false
+            : results.Contains(false) ? false : results.Contains(null) ? null : true;
+    }
+
+    /// <summary>
+    /// Whether a matching trigger is an event that happened since the previous check.
+    /// </summary>
+    private static bool HasEvent(IEnumerable<TriggerEvaluation> evaluations) => evaluations.Any(x => x is { IsMatched: true, IsEvent: true });
+
+    /// <summary>
+    /// The trigger that runs the workflow, with the {Trigger.*} placeholders.
+    /// </summary>
+    private static WorkflowRunOrigin CreateOrigin(Workflow workflow, List<TriggerEvaluation> evaluations)
     {
         // Case does not matter, so {Trigger.Result.Score} finds the "score" property.
         Dictionary<string, string?> placeholders = new(StringComparer.OrdinalIgnoreCase);
-        var triggers = workflow.Triggers;
-        if (triggers.Count == 0)
+        foreach (var (index, trigger) in workflow.Triggers.Index())
         {
-            return (false, false, placeholders);
-        }
-
-        List<TriggerEvaluation> results = [with(capacity: triggers.Count)];
-        foreach (var (index, trigger) in triggers.Index())
-        {
-            var evaluation = await EvaluateAsync(trigger, tick, token);
-            results.Add(evaluation);
-            AddPlaceholders(placeholders, $"Trigger[{index}]", trigger, evaluation);
+            AddPlaceholders(placeholders, $"Trigger[{index}]", trigger, evaluations[index]);
         }
 
         // {Trigger.*} describes the trigger that ran the workflow: the event that just happened, e.g. a detection while the mode is away,
         // otherwise the first matching trigger, e.g. which status a device went to when either status runs the workflow.
-        var triggerIndex = results.FindIndex(x => x is { IsMatched: true, IsEvent: true });
+        var triggerIndex = evaluations.FindIndex(x => x is { IsMatched: true, IsEvent: true });
         if (triggerIndex < 0)
         {
-            triggerIndex = Math.Max(0, results.FindIndex(x => x.IsMatched == true));
+            triggerIndex = Math.Max(0, evaluations.FindIndex(x => x.IsMatched == true));
         }
 
-        AddPlaceholders(placeholders, "Trigger", triggers[triggerIndex], results[triggerIndex]);
-
-        // Three-valued logic: an unknown trigger decides the result only when the known triggers do not.
-        var matches = results.Select(x => x.IsMatched).ToList();
-        bool? isMatched = workflow.ConditionOperator is WorkflowConditionOperator.Or
-            ? matches.Contains(true) ? true : matches.Contains(null) ? null : false
-            : matches.Contains(false) ? false : matches.Contains(null) ? null : true;
-
-        return (isMatched, results.Any(x => x is { IsMatched: true, IsEvent: true }), placeholders);
+        AddPlaceholders(placeholders, "Trigger", workflow.Triggers[triggerIndex], evaluations[triggerIndex]);
+        return new WorkflowRunOrigin(
+            WorkflowRunSource.Trigger,
+            WorkflowTriggerSnapshot.Of(workflow.Triggers[triggerIndex]),
+            evaluations[triggerIndex].CurrentValue,
+            placeholders);
     }
 
     private static void AddPlaceholders(Dictionary<string, string?> placeholders, string prefix, WorkflowTrigger trigger, TriggerEvaluation evaluation)
@@ -328,13 +419,14 @@ public class WorkflowTriggerService(
                 // "At": matches once per day, within the grace period after the time.
                 var elapsed = now - from;
                 var occurrenceDate = (localNow.DateTime - elapsed).Date;
-                if (elapsed >= tick.AtTimeGracePeriod || trigger.LastMatchedDate == occurrenceDate)
+                if (elapsed >= tick.AtTimeGracePeriod)
                 {
                     return new TriggerEvaluation(false, currentValue);
                 }
 
-                trigger.LastMatchedDate = occurrenceDate;
-                return new TriggerEvaluation(true, currentValue);
+                return trigger.LastMatchedDate == occurrenceDate
+                    ? new TriggerEvaluation(false, currentValue) { IsHandledEvent = true }
+                    : new TriggerEvaluation(true, currentValue) { Remember = () => trigger.LastMatchedDate = occurrenceDate };
             }
 
             case WorkflowComparisonOperator.Between or WorkflowComparisonOperator.NotBetween:
@@ -388,62 +480,82 @@ public class WorkflowTriggerService(
 
         if (status is null)
         {
-            return new TriggerEvaluation(null, null);
+            return new TriggerEvaluation(null, null) { Problem = string.Format(Strings.WorkflowRuns_StatusUnknown, trigger.Device.Name) };
         }
 
         // The trigger is an event: it matches once, when the device changes to the expected status.
         // HadStatus is null before the first check, e.g. for a new workflow, which only records the status, so saving a workflow does not run it.
         var hasStatus = status == trigger.ExpectedStatus;
-        var hadStatus = trigger.HadStatus;
-        trigger.HadStatus = hasStatus;
-        return new TriggerEvaluation(hasStatus && hadStatus == false, status.ToString(), IsEvent: true);
+        var isMatched = hasStatus && trigger.HadStatus == false;
+        return new TriggerEvaluation(isMatched, status.ToString(), IsEvent: true)
+        {
+            IsHandledEvent = hasStatus && !isMatched,
+            Remember = () => trigger.HadStatus = hasStatus
+        };
     }
 
     private async Task<TriggerEvaluation> EvaluateDeviceResultAsync(DeviceResultTrigger trigger, TriggerTick tick, CancellationToken token)
     {
         var action = trigger.DeviceAction;
         var isEvent = action.CommandType == Shared.CommandType.Event;
-        if (isEvent)
-        {
-            // Before reading the value: the first event the device sends is also the first value there is.
-            _handledEventTimes.TryAdd(trigger.Id, tick.EventsSinceUtc);
-        }
+        var handledAtUtc = _handledEventTimes.TryGetValue(trigger.Id, out var handled) ? handled : tick.EventsSinceUtc;
 
         var execution = await ExecuteSourceActionAsync(action, tick, token);
+        if (!isEvent && !execution.IsSuccess)
+        {
+            // The value is not known, e.g. the hub just started or the device is offline. It may still match, so the workflow must not run again when the device reports it.
+            return new TriggerEvaluation(null, null) { Problem = execution.Message };
+        }
+
         if (execution is not ActionSucceeded { Output: { } response }
             || string.IsNullOrWhiteSpace(response)
             || !JsonValueReader.TryReadProperty(response, trigger.PropertyPath, out var currentValue, out _))
         {
-            trigger.WasMatched = false;
-            return new TriggerEvaluation(false, null);
+            return new TriggerEvaluation(false, null)
+            {
+                Problem = execution.IsSuccess ? string.Format(Strings.WorkflowRuns_PropertyMissing, trigger.PropertyPath) : execution.Message,
+                Remember = () => Remember(false, handledAtUtc)
+            };
         }
 
         var isMatched = IsMatched(trigger.Operator, currentValue, trigger.ExpectedValue, trigger.ValueType);
-        if (isEvent)
+        if (!isEvent)
         {
-            // An event matches only at the check right after it arrived, never for as long as it stays the last value.
-            var receivedAtUtc = deviceStateStore.GetTelemetry(action.Device.DeviceId, action.Command)?.ReceivedAtUtc;
-            isMatched = IsNewEvent(trigger.Id, receivedAtUtc) && isMatched;
+            return new TriggerEvaluation(isMatched, currentValue, Result: response) { Remember = () => Remember(isMatched, handledAtUtc) };
         }
 
-        trigger.WasMatched = isMatched;
-        return new TriggerEvaluation(isMatched, currentValue, isEvent, response);
-    }
-
-    private bool IsNewEvent(int triggerId, DateTimeOffset? receivedAtUtc)
-    {
-        var handledAtUtc = _handledEventTimes[triggerId];
-        if (receivedAtUtc is not { } received || received <= handledAtUtc)
+        // An event matches only at the check right after it arrived, never for as long as it stays the last value.
+        var receivedAtUtc = deviceStateStore.GetTelemetry(action.Device.DeviceId, action.Command)?.ReceivedAtUtc;
+        var isNew = receivedAtUtc > handledAtUtc;
+        return new TriggerEvaluation(isNew && isMatched, currentValue, IsEvent: true, response)
         {
-            return false;
-        }
+            IsHandledEvent = !isNew && isMatched,
+            Remember = () => Remember(isNew && isMatched, isNew ? receivedAtUtc!.Value : handledAtUtc)
+        };
 
-        _handledEventTimes[triggerId] = received;
-        return true;
+        void Remember(bool wasMatched, DateTimeOffset eventHandledAtUtc)
+        {
+            trigger.WasMatched = wasMatched;
+            if (isEvent)
+            {
+                _handledEventTimes[trigger.Id] = eventHandledAtUtc;
+            }
+        }
     }
 
     private async Task<DeviceActionResult> ExecuteSourceActionAsync(DeviceAction action, TriggerTick tick, CancellationToken token)
     {
+        if (tick.IsPreview && action.CommandType == Shared.CommandType.Post)
+        {
+            // Asking the device again would run a command, so show what it answered at the last check.
+            return deviceStateStore.GetCommandOutput(action.Device.DeviceId, action.Command) switch
+            {
+                { IsSuccess: true } output => new ActionSucceeded(action.Action, output.Output),
+                { } output => new ActionFailed(output.Output),
+                null => new ActionValueMissing(action.Device.Name, action.Action, false)
+            };
+        }
+
         if (!tick.SourceActionResults.TryGetValue(action.Id, out var result))
         {
             result = await deviceActionExecutor.ExecuteAsync(action.Device, action, token: token);
@@ -506,7 +618,23 @@ public class WorkflowTriggerService(
     /// <param name="IsMatched">Whether the trigger matches, or null when it cannot be evaluated yet.</param>
     /// <param name="IsEvent">The trigger matches only at the check right after something happened, not for as long as a state lasts.</param>
     /// <param name="Result">The device value the condition read, e.g. the JSON of a detection.</param>
-    private sealed record TriggerEvaluation(bool? IsMatched, string? CurrentValue, bool IsEvent = false, string? Result = null);
+    private sealed record TriggerEvaluation(bool? IsMatched, string? CurrentValue, bool IsEvent = false, string? Result = null)
+    {
+        /// <summary>
+        /// The value matches, but an earlier check handled this event, or this "at" time of today.
+        /// </summary>
+        public bool IsHandledEvent { get; init; }
+
+        /// <summary>
+        /// Why there is no value to compare, or null when there is one.
+        /// </summary>
+        public string? Problem { get; init; }
+
+        /// <summary>
+        /// Keeps what the next check compares with. Only a real check calls it, not <see cref="GetStateAsync"/>.
+        /// </summary>
+        public Action? Remember { get; init; }
+    }
 
     private sealed record TriggerTick(
         DateTimeOffset LocalNow,
@@ -516,5 +644,10 @@ public class WorkflowTriggerService(
         DateTimeOffset EventsSinceUtc)
     {
         public Dictionary<int, DeviceActionResult> SourceActionResults { get; } = new();
+
+        /// <summary>
+        /// The evaluation is only shown, so it must not send commands.
+        /// </summary>
+        public bool IsPreview { get; init; }
     }
 }

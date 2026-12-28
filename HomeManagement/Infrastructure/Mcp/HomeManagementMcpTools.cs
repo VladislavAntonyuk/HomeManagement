@@ -3,6 +3,7 @@ using HomeManagement.Application.DeviceManagement;
 using HomeManagement.Application.Workflows;
 using HomeManagement.Shared;
 using HomeManagement.Infrastructure.Api;
+using HomeManagement.Infrastructure.Database.Entities;
 using HomeManagement.Shared.Api;
 using ModelContextProtocol.Extensions.Apps;
 using ModelContextProtocol.Server;
@@ -99,7 +100,7 @@ public class HomeManagementMcpTools
         [Description("Workflow name")] string name,
         WorkflowService workflowService,
         CancellationToken token)
-        => ToMcp(await workflowService.RunAsync(name, token));
+        => ToMcp(await workflowService.RunAsync(name, WorkflowRunSource.Mcp, token));
 
     [McpServerTool(UseStructuredContent = true, Idempotent = true)]
     [Description("Enables or disables a workflow by name")]

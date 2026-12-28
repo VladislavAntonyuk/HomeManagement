@@ -27,6 +27,12 @@ public sealed record HistoryPeriod(string Key, string Action, TimeSpan Range, Ti
     /// How often the snapshot is rebuilt and published: the last point is never more than a sixth of its length behind.
     /// </summary>
     public TimeSpan RefreshInterval => Resolution / 6;
+
+    /// <summary>
+    /// The local end of the point that starts at <paramref name="localStart"/>.
+    /// Points end at full multiples of <see cref="Resolution"/>, also the first one, which may start in the middle, e.g. 17:03 - 18:00.
+    /// </summary>
+    public DateTime GetPointEnd(DateTime localStart) => new(localStart.Ticks - localStart.Ticks % Resolution.Ticks + Resolution.Ticks, localStart.Kind);
 }
 
 /// <summary>

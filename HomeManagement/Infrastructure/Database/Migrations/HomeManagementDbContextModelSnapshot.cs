@@ -16,7 +16,7 @@ partial class HomeManagementDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261227143201_HistoryCharts";
+    public override string LastMigrationId => "20261228160226_WorkflowRuns";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -187,6 +187,78 @@ partial class HomeManagementDbContextModelSnapshot : ModelSnapshot
                     .IsUnique();
 
                 b.ToTable("Workflows");
+            });
+
+        modelBuilder.Entity("HomeManagement.Infrastructure.Database.Entities.WorkflowRun", b =>
+            {
+                b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("INTEGER");
+
+                b.Property<DateTimeOffset?>("EndedAtUtc")
+                    .HasColumnType("TEXT");
+
+                b.Property<int>("Source")
+                    .HasColumnType("INTEGER");
+
+                b.Property<DateTimeOffset>("StartedAtUtc")
+                    .HasColumnType("TEXT");
+
+                b.Property<int>("Status")
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("Trigger")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("TriggerValue")
+                    .HasColumnType("TEXT");
+
+                b.Property<int>("WorkflowId")
+                    .HasColumnType("INTEGER");
+
+                b.HasKey("Id");
+
+                b.HasIndex("WorkflowId");
+
+                b.ToTable("WorkflowRuns");
+            });
+
+        modelBuilder.Entity("HomeManagement.Infrastructure.Database.Entities.WorkflowRunStep", b =>
+            {
+                b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("INTEGER");
+
+                b.Property<DateTimeOffset?>("EndedAtUtc")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Error")
+                    .HasColumnType("TEXT");
+
+                b.Property<int>("Order")
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("Result")
+                    .HasColumnType("TEXT");
+
+                b.Property<DateTimeOffset?>("StartedAtUtc")
+                    .HasColumnType("TEXT");
+
+                b.Property<int>("Status")
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("Step")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
+
+                b.Property<int>("WorkflowRunId")
+                    .HasColumnType("INTEGER");
+
+                b.HasKey("Id");
+
+                b.HasIndex("WorkflowRunId");
+
+                b.ToTable("WorkflowRunSteps");
             });
 
         modelBuilder.Entity("HomeManagement.Infrastructure.Database.Entities.WorkflowStep", b =>
@@ -437,6 +509,24 @@ partial class HomeManagementDbContextModelSnapshot : ModelSnapshot
                 b.Navigation("Device");
             });
 
+        modelBuilder.Entity("HomeManagement.Infrastructure.Database.Entities.WorkflowRun", b =>
+            {
+                b.HasOne("HomeManagement.Infrastructure.Database.Entities.Workflow", null)
+                    .WithMany()
+                    .HasForeignKey("WorkflowId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("HomeManagement.Infrastructure.Database.Entities.WorkflowRunStep", b =>
+            {
+                b.HasOne("HomeManagement.Infrastructure.Database.Entities.WorkflowRun", null)
+                    .WithMany("Steps")
+                    .HasForeignKey("WorkflowRunId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
         modelBuilder.Entity("HomeManagement.Infrastructure.Database.Entities.WorkflowStep", b =>
             {
                 b.HasOne("HomeManagement.Infrastructure.Database.Entities.Workflow", null)
@@ -498,6 +588,11 @@ partial class HomeManagementDbContextModelSnapshot : ModelSnapshot
                 b.Navigation("Steps");
 
                 b.Navigation("Triggers");
+            });
+
+        modelBuilder.Entity("HomeManagement.Infrastructure.Database.Entities.WorkflowRun", b =>
+            {
+                b.Navigation("Steps");
             });
 #pragma warning restore 612, 618
     }

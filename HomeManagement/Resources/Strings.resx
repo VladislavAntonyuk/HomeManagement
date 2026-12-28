@@ -1188,6 +1188,18 @@
   <data name="History_Time" xml:space="preserve">
     <value>Time</value>
   </data>
+  <data name="History_PointHour" xml:space="preserve">
+    <value>Each point covers 1 hour.</value>
+  </data>
+  <data name="History_PointTwoHours" xml:space="preserve">
+    <value>Each point covers 2 hours.</value>
+  </data>
+  <data name="History_PointEightHours" xml:space="preserve">
+    <value>Each point covers 8 hours.</value>
+  </data>
+  <data name="History_PointDay" xml:space="preserve">
+    <value>Each point covers 1 day.</value>
+  </data>
   <data name="History_ShowTable" xml:space="preserve">
     <value>Show {0} as a table</value>
   </data>
@@ -1253,5 +1265,113 @@
   </data>
   <data name="HistoryAdd_ChooseReading" xml:space="preserve">
     <value>Choose at least one reading.</value>
+  </data>
+  <data name="Workflows_LastRunFailed" xml:space="preserve">
+    <value>Last run failed {0}</value>
+  </data>
+  <data name="Workflows_LastRunInterrupted" xml:space="preserve">
+    <value>Last run interrupted {0}</value>
+  </data>
+  <data name="WorkflowRuns_Title" xml:space="preserve">
+    <value>Run history</value>
+  </data>
+  <data name="WorkflowRuns_Now" xml:space="preserve">
+    <value>Right now</value>
+  </data>
+  <data name="WorkflowRuns_Runs" xml:space="preserve">
+    <value>Latest runs</value>
+  </data>
+  <data name="WorkflowRuns_Empty" xml:space="preserve">
+    <value>No runs yet</value>
+  </data>
+  <data name="WorkflowRuns_EmptyHint" xml:space="preserve">
+    <value>Every run from now on appears here with the result of each step.</value>
+  </data>
+  <data name="WorkflowRuns_Limit" xml:space="preserve">
+    <value>The last {0} runs are kept.</value>
+  </data>
+  <data name="WorkflowRuns_Manual" xml:space="preserve">
+    <value>It has no triggers, so it runs only when someone runs it.</value>
+  </data>
+  <data name="WorkflowRuns_Disabled" xml:space="preserve">
+    <value>The workflow is disabled, so its triggers are not checked.</value>
+  </data>
+  <data name="WorkflowRuns_AutomationOff" xml:space="preserve">
+    <value>Workflow automation is turned off in the hub settings, so triggers are not checked.</value>
+  </data>
+  <data name="WorkflowRuns_TriggersPaused" xml:space="preserve">
+    <value>It is running. Triggers are checked again when it ends, so a condition that starts and ends before then is missed.</value>
+  </data>
+  <data name="WorkflowRuns_WaitsForStatus" xml:space="preserve">
+    <value>Waiting for a device to report.</value>
+  </data>
+  <data name="WorkflowRuns_TriggersDoNotMatch" xml:space="preserve">
+    <value>It does not run, because the triggers do not match.</value>
+  </data>
+  <data name="WorkflowRuns_WaitsForNextEvent" xml:space="preserve">
+    <value>This event was already handled. It waits for the next one.</value>
+  </data>
+  <data name="WorkflowRuns_WaitsForEnd" xml:space="preserve">
+    <value>The triggers still match since the last check. It runs again after they stop matching and then match again.</value>
+  </data>
+  <data name="WorkflowRuns_Repeats" xml:space="preserve">
+    <value>The triggers match, so it runs at every check.</value>
+  </data>
+  <data name="WorkflowRuns_Due" xml:space="preserve">
+    <value>The triggers match. It runs at the next check.</value>
+  </data>
+  <data name="WorkflowRuns_Matches" xml:space="preserve">
+    <value>Matches</value>
+  </data>
+  <data name="WorkflowRuns_DoesNotMatch" xml:space="preserve">
+    <value>Does not match</value>
+  </data>
+  <data name="WorkflowRuns_Handled" xml:space="preserve">
+    <value>Already handled</value>
+  </data>
+  <data name="WorkflowRuns_NoValue" xml:space="preserve">
+    <value>No value</value>
+  </data>
+  <data name="WorkflowRuns_CurrentValue" xml:space="preserve">
+    <value>Now: {0}</value>
+  </data>
+  <data name="WorkflowRuns_StatusUnknown" xml:space="preserve">
+    <value>{0} has not reported its status yet.</value>
+  </data>
+  <data name="WorkflowRuns_PropertyMissing" xml:space="preserve">
+    <value>The last value does not have {0}.</value>
+  </data>
+  <data name="WorkflowRuns_Succeeded" xml:space="preserve">
+    <value>Succeeded</value>
+  </data>
+  <data name="WorkflowRuns_Failed" xml:space="preserve">
+    <value>Failed</value>
+  </data>
+  <data name="WorkflowRuns_Interrupted" xml:space="preserve">
+    <value>Interrupted</value>
+  </data>
+  <data name="WorkflowRuns_InterruptedHint" xml:space="preserve">
+    <value>The run was cancelled or the hub stopped before the last step ended.</value>
+  </data>
+  <data name="WorkflowRuns_StepWaits" xml:space="preserve">
+    <value>Waiting</value>
+  </data>
+  <data name="WorkflowRuns_StepNotRun" xml:space="preserve">
+    <value>Did not run</value>
+  </data>
+  <data name="WorkflowRuns_StepError" xml:space="preserve">
+    <value>Step {0}: {1}</value>
+  </data>
+  <data name="WorkflowRuns_FromWebUi" xml:space="preserve">
+    <value>Run from the web UI</value>
+  </data>
+  <data name="WorkflowRuns_FromApi" xml:space="preserve">
+    <value>Run from the app or the REST API</value>
+  </data>
+  <data name="WorkflowRuns_FromMcp" xml:space="preserve">
+    <value>Run by an MCP client</value>
+  </data>
+  <data name="WorkflowRuns_FromTriggerValue" xml:space="preserve">
+    <value>{0}, value {1}</value>
   </data>
 </root>

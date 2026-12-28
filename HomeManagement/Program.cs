@@ -1,5 +1,6 @@
 using HomeManagement.Components;
 using HomeManagement.Cameras;
+using HomeManagement.Application.Workflows;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -50,6 +51,8 @@ await using (var dbContext = await app.Services.GetRequiredService<IDbContextFac
 {
     await dbContext.Database.MigrateAsync();
 }
+
+await app.Services.GetRequiredService<WorkflowRunHistoryService>().MarkInterruptedAsync();
 
 if (!app.Environment.IsDevelopment())
 {

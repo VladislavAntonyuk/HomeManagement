@@ -3,6 +3,7 @@
 @using HomeManagement.Infrastructure.Database.Entities
 @using Workflow = HomeManagement.Infrastructure.Database.Entities.Workflow
 @attribute [Authorize]
+@inherits LiveComponentBase
 
 <PageTitle>@Strings.Nav_Workflows</PageTitle>
 
@@ -90,7 +91,7 @@
                                         <span class="workflow-operator">@WorkflowFormatter.FormatConditionOperator(workflow.ConditionOperator)</span>
                                     }
                                     <div class="workflow-trigger">
-                                        <MudIcon Icon="@TriggerIcon(trigger)" Size="Size.Small" />
+                                        <MudIcon Icon="@WorkflowIcons.Of(WorkflowTriggerSnapshot.Of(trigger))" Size="Size.Small" />
                                         <span>@WorkflowFormatter.Format(trigger)</span>
                                     </div>
                                 }
@@ -112,8 +113,8 @@
                                 @foreach (var step in workflow.Steps)
                                 {
                                     <li @key="step.Id" class="workflow-step">
-                                        <MudIcon Icon="@StepIcon(step)" Size="Size.Small" />
-                                        <span>@FormatStep(step)</span>
+                                        <MudIcon Icon="@WorkflowIcons.Of(WorkflowStepSnapshot.Of(step))" Size="Size.Small" />
+                                        <span>@WorkflowFormatter.Format(step)</span>
                                     </li>
                                 }
                             </ol>
@@ -121,9 +122,13 @@
                     </div>
 
                     <div class="workflow-card-footer">
-                        <MudText Typo="Typo.caption" Class="mud-text-secondary" title="@workflow.LastTriggeredAtUtc?.ToLocalTime().ToString("G")">
-                            @string.Format(Strings.Workflows_LastRun, DisplayFormatter.FormatAgo(workflow.LastTriggeredAtUtc, Now))
-                        </MudText>
+                        @{
+                            var lastRun = DescribeLastRun(workflow);
+                        }
+                        <MudButton Size="Size.Small" Variant="Variant.Text" StartIcon="@lastRun.Icon" Class="@($"workflow-last-run workflow-last-run-{lastRun.Kind}")"
+                                   title="@LastRunTitle(workflow)" OnClick="() => ShowRunsAsync(workflow)">
+                            @lastRun.Text
+                        </MudButton>
                         <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Primary" Disabled="isRunning"
                                    StartIcon="@(isRunning ? null : Icons.Material.Filled.PlayArrow)" Class="workflow-run"
                                    OnClick="() => RunAsync(workflow)">

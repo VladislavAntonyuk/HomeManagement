@@ -44,6 +44,61 @@ Persistent=true
 WantedBy=timers.target
 EOF
 
+# Nightly backup to the USB disk and its restore, see backup.sh, restore.sh and ReadMe.md.
+# They run as root as well, so they are copied away like certificates.sh.
+if ! python3 -c 'import sqlite3' 2> /dev/null; then
+    sudo apt-get install -y python3
+fi
+backup="/usr/local/lib/$service-backup"
+sudo install -d -m 755 "$backup"
+sudo install -m 755 "$staging/backup.sh" "$staging/restore.sh" "$backup/"
+sudo install -m 644 "$staging/backup-common.sh" "$staging/backup-archive.py" "$backup/"
+sudo tee "$backup/settings.sh" > /dev/null <<EOF
+: "\${BACKUP_HOME:=$HOME}"
+: "\${BACKUP_DISK:=/media/$(id -un)/MyPassport}"
+EOF
+sudo ln -sfn "$backup/backup.sh" "/usr/local/sbin/$service-backup"
+sudo ln -sfn "$backup/restore.sh" "/usr/local/sbin/$service-restore"
+
+sudo tee "/etc/systemd/system/$service-backup.service" > /dev/null <<EOF
+[Unit]
+Description=Back up the Home Management hub to the USB disk
+OnFailure=$service-backup-failed.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/$service-backup
+SyslogIdentifier=$service-backup
+# Everything else on the board goes first.
+Nice=19
+IOSchedulingClass=idle
+# A disk that hangs must end as a failure too.
+TimeoutStartSec=2h
+EOF
+
+sudo tee "/etc/systemd/system/$service-backup-failed.service" > /dev/null <<EOF
+[Unit]
+Description=Tell the phone that the backup of the Home Management hub failed
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/$service-backup --notify-failure
+EOF
+
+# Before the daily report at 04:00 and the certificates at 04:30.
+# Persistent runs a missed backup after the next start; enabling the timer the first time does not start one.
+sudo tee "/etc/systemd/system/$service-backup.timer" > /dev/null <<EOF
+[Unit]
+Description=Back up the Home Management hub every night
+
+[Timer]
+OnCalendar=*-*-* 02:30:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+EOF
+
 sudo tee "/etc/systemd/system/$service.service" > /dev/null <<EOF
 [Unit]
 Description=Home Management hub
@@ -97,6 +152,7 @@ rm -rf "$target"
 mv "$staging" "$target"
 sudo "/usr/local/sbin/$service-certificates" "$(id -gn)" "$service"
 sudo systemctl enable --now "$service-certificates.timer"
+sudo systemctl enable --now "$service-backup.timer"
 sudo systemctl enable --now "$service"
 systemctl status "$service" --no-pager
 

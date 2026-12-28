@@ -62,6 +62,7 @@ emyPxgcYxn/eR44/KJ4EBs+lVDR3veyJm+kXQ99b21/+jh5Xos1AnX5iItreGCc=
 
     /// <summary>
     /// Returns the temperature of the first zone as JSON, e.g. {"temperature":4,"target":4,"unit":"°C"}, or null when it cannot be read.
+    /// https://developer.liebherr.com/apis/smartdevice-homeapi/swagger-ui/
     /// </summary>
     public string ReadTemperatureJson()
     {

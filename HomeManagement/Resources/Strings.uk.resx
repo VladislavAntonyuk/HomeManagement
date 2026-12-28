@@ -1188,6 +1188,18 @@
   <data name="History_Time" xml:space="preserve">
     <value>Час</value>
   </data>
+  <data name="History_PointHour" xml:space="preserve">
+    <value>Кожна точка охоплює 1 годину.</value>
+  </data>
+  <data name="History_PointTwoHours" xml:space="preserve">
+    <value>Кожна точка охоплює 2 години.</value>
+  </data>
+  <data name="History_PointEightHours" xml:space="preserve">
+    <value>Кожна точка охоплює 8 годин.</value>
+  </data>
+  <data name="History_PointDay" xml:space="preserve">
+    <value>Кожна точка охоплює 1 добу.</value>
+  </data>
   <data name="History_ShowTable" xml:space="preserve">
     <value>Показати «{0}» таблицею</value>
   </data>
@@ -1253,5 +1265,113 @@
   </data>
   <data name="HistoryAdd_ChooseReading" xml:space="preserve">
     <value>Виберіть хоча б один показник.</value>
+  </data>
+  <data name="Workflows_LastRunFailed" xml:space="preserve">
+    <value>Останній запуск невдалий: {0}</value>
+  </data>
+  <data name="Workflows_LastRunInterrupted" xml:space="preserve">
+    <value>Останній запуск перервано: {0}</value>
+  </data>
+  <data name="WorkflowRuns_Title" xml:space="preserve">
+    <value>Історія запусків</value>
+  </data>
+  <data name="WorkflowRuns_Now" xml:space="preserve">
+    <value>Просто зараз</value>
+  </data>
+  <data name="WorkflowRuns_Runs" xml:space="preserve">
+    <value>Останні запуски</value>
+  </data>
+  <data name="WorkflowRuns_Empty" xml:space="preserve">
+    <value>Запусків ще немає</value>
+  </data>
+  <data name="WorkflowRuns_EmptyHint" xml:space="preserve">
+    <value>Тут з’являтиметься кожен новий запуск із результатом кожного кроку.</value>
+  </data>
+  <data name="WorkflowRuns_Limit" xml:space="preserve">
+    <value>Зберігаються останні запуски, не більше {0}.</value>
+  </data>
+  <data name="WorkflowRuns_Manual" xml:space="preserve">
+    <value>Тригерів немає, тому сценарій запускається лише вручну.</value>
+  </data>
+  <data name="WorkflowRuns_Disabled" xml:space="preserve">
+    <value>Сценарій вимкнено, тому його тригери не перевіряються.</value>
+  </data>
+  <data name="WorkflowRuns_AutomationOff" xml:space="preserve">
+    <value>Автоматичний запуск сценаріїв вимкнено в налаштуваннях хаба, тому тригери не перевіряються.</value>
+  </data>
+  <data name="WorkflowRuns_TriggersPaused" xml:space="preserve">
+    <value>Сценарій виконується. Тригери знову перевірятимуться, коли він завершиться, тож умову, яка почнеться й закінчиться до того, буде пропущено.</value>
+  </data>
+  <data name="WorkflowRuns_WaitsForStatus" xml:space="preserve">
+    <value>Очікує даних від пристрою.</value>
+  </data>
+  <data name="WorkflowRuns_TriggersDoNotMatch" xml:space="preserve">
+    <value>Не запускається, бо умови тригерів не виконано.</value>
+  </data>
+  <data name="WorkflowRuns_WaitsForNextEvent" xml:space="preserve">
+    <value>Цю подію вже оброблено. Сценарій чекає на наступну.</value>
+  </data>
+  <data name="WorkflowRuns_WaitsForEnd" xml:space="preserve">
+    <value>Умови тригерів виконуються ще з минулої перевірки. Сценарій запуститься знову, коли вони перестануть виконуватися, а потім виконаються ще раз.</value>
+  </data>
+  <data name="WorkflowRuns_Repeats" xml:space="preserve">
+    <value>Умови тригерів виконано, тому сценарій запускається під час кожної перевірки.</value>
+  </data>
+  <data name="WorkflowRuns_Due" xml:space="preserve">
+    <value>Умови тригерів виконано. Сценарій запуститься під час наступної перевірки.</value>
+  </data>
+  <data name="WorkflowRuns_Matches" xml:space="preserve">
+    <value>Умову виконано</value>
+  </data>
+  <data name="WorkflowRuns_DoesNotMatch" xml:space="preserve">
+    <value>Умову не виконано</value>
+  </data>
+  <data name="WorkflowRuns_Handled" xml:space="preserve">
+    <value>Уже оброблено</value>
+  </data>
+  <data name="WorkflowRuns_NoValue" xml:space="preserve">
+    <value>Немає значення</value>
+  </data>
+  <data name="WorkflowRuns_CurrentValue" xml:space="preserve">
+    <value>Зараз: {0}</value>
+  </data>
+  <data name="WorkflowRuns_StatusUnknown" xml:space="preserve">
+    <value>{0} ще не повідомляє свій стан.</value>
+  </data>
+  <data name="WorkflowRuns_PropertyMissing" xml:space="preserve">
+    <value>В останньому значенні немає {0}.</value>
+  </data>
+  <data name="WorkflowRuns_Succeeded" xml:space="preserve">
+    <value>Успішно</value>
+  </data>
+  <data name="WorkflowRuns_Failed" xml:space="preserve">
+    <value>Помилка</value>
+  </data>
+  <data name="WorkflowRuns_Interrupted" xml:space="preserve">
+    <value>Перервано</value>
+  </data>
+  <data name="WorkflowRuns_InterruptedHint" xml:space="preserve">
+    <value>Запуск скасовано або хаб зупинився до завершення останнього кроку.</value>
+  </data>
+  <data name="WorkflowRuns_StepWaits" xml:space="preserve">
+    <value>Очікує</value>
+  </data>
+  <data name="WorkflowRuns_StepNotRun" xml:space="preserve">
+    <value>Не виконувався</value>
+  </data>
+  <data name="WorkflowRuns_StepError" xml:space="preserve">
+    <value>Крок {0}: {1}</value>
+  </data>
+  <data name="WorkflowRuns_FromWebUi" xml:space="preserve">
+    <value>Запущено з вебінтерфейсу</value>
+  </data>
+  <data name="WorkflowRuns_FromApi" xml:space="preserve">
+    <value>Запущено із застосунку або через REST API</value>
+  </data>
+  <data name="WorkflowRuns_FromMcp" xml:space="preserve">
+    <value>Запущено MCP-клієнтом</value>
+  </data>
+  <data name="WorkflowRuns_FromTriggerValue" xml:space="preserve">
+    <value>{0}, значення {1}</value>
   </data>
 </root>

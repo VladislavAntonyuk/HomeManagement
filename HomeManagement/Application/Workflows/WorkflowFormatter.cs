@@ -1,5 +1,7 @@
 using System.Globalization;
+using HomeManagement.Application.Notifications;
 using HomeManagement.Infrastructure.Database.Entities;
+using HomeManagement.Shared.Api;
 
 namespace HomeManagement.Application.Workflows;
 
@@ -14,7 +16,7 @@ public enum OperatorSubject
 }
 
 /// <summary>
-/// Describes triggers for people, e.g. "Time between Sunset and 23:00".
+/// Describes triggers and steps for people, e.g. "Time between Sunset and 23:00".
 /// </summary>
 public static class WorkflowFormatter
 {
@@ -118,15 +120,35 @@ public static class WorkflowFormatter
             ? ManualTrigger
             : string.Join($" {FormatConditionOperator(workflow.ConditionOperator)} ", workflow.Triggers.Select(Format));
 
-    public static string Format(WorkflowTrigger trigger) => trigger switch
+    public static string Format(WorkflowTrigger trigger) => Format(WorkflowTriggerSnapshot.Of(trigger));
+
+    public static string Format(WorkflowTriggerSnapshot trigger) => trigger switch
     {
-        DateTrigger date => FormatRange(Strings.WorkflowFormat_Date, OperatorSubject.Date, date.Operator, FormatDate(date.Date), date.DateTo is { } to ? FormatDate(to) : "?"),
-        TimeTrigger time => FormatRange(Strings.WorkflowFormat_Time, OperatorSubject.Time, time.Operator, FormatTime(time.From), time.To is { } to ? FormatTime(to) : "?"),
-        DeviceResultTrigger result
-            => $"{result.DeviceAction.Device.Name}/{result.DeviceAction.Action}:{result.PropertyPath} {FormatOperator(OperatorSubject.Value, result.Operator)} {result.ExpectedValue}",
-        DeviceStatusTrigger status => string.Format(
+        DateTriggerSnapshot date => FormatRange(Strings.WorkflowFormat_Date, OperatorSubject.Date, date.Operator, FormatDate(date.Date), date.DateTo is { } to ? FormatDate(to) : "?"),
+        TimeTriggerSnapshot time => FormatRange(Strings.WorkflowFormat_Time, OperatorSubject.Time, time.Operator, FormatTime(time.From), time.To is { } to ? FormatTime(to) : "?"),
+        DeviceResultTriggerSnapshot result
+            => $"{result.Device}/{result.Action}:{result.PropertyPath} {FormatOperator(OperatorSubject.Value, result.Operator)} {result.ExpectedValue}",
+        DeviceStatusTriggerSnapshot status => string.Format(
             status.ExpectedStatus is DeviceStatus.Offline ? Strings.WorkflowFormat_GoesOffline : Strings.WorkflowFormat_GoesOnline,
-            status.Device.Name)
+            status.Device)
+    };
+
+    /// <summary>
+    /// The value a trigger read, e.g. "Offline" or "21.5".
+    /// </summary>
+    public static string FormatValue(WorkflowTriggerSnapshot trigger, string value)
+        => trigger is DeviceStatusTriggerSnapshot && Enum.TryParse<DeviceStatus>(value, out var status)
+            ? FormatDeviceStatus(status)
+            : DisplayFormatter.FormatActionResult(value);
+
+    public static string Format(WorkflowStep step) => Format(WorkflowStepSnapshot.Of(step));
+
+    public static string Format(WorkflowStepSnapshot step) => step switch
+    {
+        DeviceActionStepSnapshot { Parameter: { } parameter, Value: { } value } action => $"{action.Device}: {action.Action} = {parameter.FormatValue(value)}",
+        DeviceActionStepSnapshot action => $"{action.Device}: {action.Action}",
+        DelayStepSnapshot delay => string.Format(Strings.Workflows_StepWait, DisplayFormatter.FormatDuration(delay.Delay)),
+        NotifyStepSnapshot notify => string.Format(Strings.Workflows_StepNotify, notify.Title, string.Join(", ", notify.Channels.Split().Select(x => x.DisplayName())))
     };
 
     private static string FormatDate(DateOnly date) => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);

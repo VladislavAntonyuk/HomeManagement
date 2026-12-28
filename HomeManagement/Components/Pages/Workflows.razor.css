@@ -189,7 +189,30 @@
     border-top: 1px solid var(--mud-palette-lines-default);
 }
 
+/* The start of the button text lines up with the card, and a long text wraps instead of pushing Run out. */
+.workflow-card-footer ::deep .workflow-last-run {
+    min-width: 0;
+    margin-inline-start: -0.375rem;
+    padding-inline: 0.375rem;
+    text-align: start;
+    text-transform: none;
+}
+
+/* The accent colors are too light for text on a light background, so mix them with the text color. */
+.workflow-card-footer ::deep .workflow-last-run-info {
+    color: color-mix(in srgb, var(--mud-palette-info) 70%, var(--mud-palette-text-primary));
+}
+
+.workflow-card-footer ::deep .workflow-last-run-warning {
+    color: color-mix(in srgb, var(--mud-palette-warning) 55%, var(--mud-palette-text-primary));
+}
+
+.workflow-card-footer ::deep .workflow-last-run-error {
+    color: color-mix(in srgb, var(--mud-palette-error) 70%, var(--mud-palette-text-primary));
+}
+
 .workflow-card-footer ::deep .workflow-run {
+    flex: 0 0 auto;
     border-radius: 999px;
     padding-inline: 1rem;
 }

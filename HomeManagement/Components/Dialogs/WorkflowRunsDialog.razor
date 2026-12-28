@@ -1,0 +1,151 @@
+@using HomeManagement.Application.Workflows
+@using HomeManagement.Infrastructure.Database.Entities
+@using HomeManagement.Shared.Api
+@inherits LiveComponentBase
+
+<MudDialog>
+    <TitleContent>
+        <DialogTitle Icon="@WorkflowIcons.History" Accent="Color.Tertiary" Title="@DialogReference.Title" Subtitle="@WorkflowName" />
+    </TitleContent>
+    <DialogContent>
+        @if (_runs is null)
+        {
+            <MudProgressLinear Indeterminate="true" Color="Color.Tertiary" />
+        }
+        else if (_state is null)
+        {
+            <MudAlert Severity="Severity.Warning" Dense="true">@Strings.Workflow_NotFound</MudAlert>
+        }
+        else
+        {
+            <div class="workflow-runs">
+                <section class="workflow-runs-section">
+                    <MudText Typo="Typo.overline" Class="mud-text-secondary">@Strings.WorkflowRuns_Now</MudText>
+                    <div class="workflow-state">
+                        @{
+                            var readiness = Describe(_state.Readiness);
+                        }
+                        <div class="workflow-state-summary" aria-live="polite">
+                            <span class="workflow-status workflow-status-@readiness.Kind"><MudIcon Icon="@readiness.Icon" Size="Size.Small" /></span>
+                            <span>@readiness.Text</span>
+                        </div>
+                        @if (_state.Triggers.Count > 0)
+                        {
+                            <ul class="workflow-state-triggers">
+                                @foreach (var (index, check) in _state.Triggers.Index())
+                                {
+                                    var match = Describe(check.Match);
+                                    <li @key="index">
+                                        @if (index > 0)
+                                        {
+                                            <span class="workflow-state-operator">@WorkflowFormatter.FormatConditionOperator(_state.ConditionOperator)</span>
+                                        }
+                                        <div class="workflow-line">
+                                            <MudIcon Icon="@WorkflowIcons.Of(check.Trigger)" Size="Size.Small" Class="mud-text-secondary" />
+                                            <div class="workflow-line-text">
+                                                <span>@WorkflowFormatter.Format(check.Trigger)</span>
+                                                <span class="workflow-status workflow-status-@match.Kind"><MudIcon Icon="@match.Icon" Size="Size.Small" />@match.Text</span>
+                                                @if (check.Problem is { } problem)
+                                                {
+                                                    <span class="workflow-detail">@problem</span>
+                                                }
+                                                else if (check.CurrentValue is { } value)
+                                                {
+                                                    <span class="workflow-detail">@string.Format(Strings.WorkflowRuns_CurrentValue, WorkflowFormatter.FormatValue(check.Trigger, value))</span>
+                                                }
+                                            </div>
+                                        </div>
+                                    </li>
+                                }
+                            </ul>
+                        }
+                    </div>
+                </section>
+
+                <section class="workflow-runs-section">
+                    <MudText Typo="Typo.overline" Class="mud-text-secondary">@Strings.WorkflowRuns_Runs</MudText>
+                    @if (_runs.Count == 0)
+                    {
+                        <div class="workflow-runs-empty">
+                            <MudIcon Icon="@WorkflowIcons.History" Class="mud-text-secondary" />
+                            <MudText Typo="Typo.body1">@Strings.WorkflowRuns_Empty</MudText>
+                            <MudText Typo="Typo.body2" Class="mud-text-secondary">@Strings.WorkflowRuns_EmptyHint</MudText>
+                        </div>
+                    }
+                    else
+                    {
+                        <ul class="workflow-run-list">
+                            @foreach (var run in _runs)
+                            {
+                                var status = Describe(run.Status);
+                                var isExpanded = _expandedRuns.Contains(run.Id);
+                                <li @key="run.Id" class="workflow-run-item workflow-run-item-@status.Kind">
+                                    <button type="button" class="workflow-run-header" aria-expanded="@(isExpanded ? "true" : "false")" @onclick="() => Toggle(run)">
+                                        <span class="workflow-status workflow-status-@status.Kind"><MudIcon Icon="@status.Icon" Size="Size.Small" /></span>
+                                        <span class="workflow-line-text">
+                                            <span class="workflow-run-title">
+                                                <span class="workflow-status workflow-status-@status.Kind">@status.Text</span>
+                                                <span class="workflow-detail">@DisplayFormatter.FormatAgo(run.StartedAtUtc, Now)</span>
+                                            </span>
+                                            <span>@FormatOrigin(run)</span>
+                                            <span class="workflow-detail">@FormatTime(run)</span>
+                                            @if (!isExpanded && run.Steps.FirstOrDefault(x => x.Error is not null) is { } failedStep)
+                                            {
+                                                <span class="workflow-error workflow-error-short">@string.Format(Strings.WorkflowRuns_StepError, failedStep.Order + 1, failedStep.Error)</span>
+                                            }
+                                        </span>
+                                        <MudIcon Icon="@(isExpanded ? Icons.Material.Rounded.ExpandLess : Icons.Material.Rounded.ExpandMore)" Class="mud-text-secondary" />
+                                    </button>
+                                    @if (isExpanded)
+                                    {
+                                        <div class="workflow-run-details">
+                                            @if (run.Status == WorkflowRunStatus.Interrupted)
+                                            {
+                                                <span class="workflow-detail">@Strings.WorkflowRuns_InterruptedHint</span>
+                                            }
+                                            @if (run.Steps.Count == 0)
+                                            {
+                                                <span class="workflow-detail">@Strings.Workflows_NoSteps</span>
+                                            }
+                                            <ol class="workflow-run-steps">
+                                                @foreach (var step in run.Steps)
+                                                {
+                                                    var stepStatus = Describe(run, step);
+                                                    <li @key="step.Id" class="workflow-line">
+                                                        <MudIcon Icon="@WorkflowIcons.Of(step.Step)" Size="Size.Small" Class="mud-text-secondary" />
+                                                        <div class="workflow-line-text">
+                                                            <span>@(step.Order + 1). @WorkflowFormatter.Format(step.Step)</span>
+                                                            <span class="workflow-run-title">
+                                                                <span class="workflow-status workflow-status-@stepStatus.Kind"><MudIcon Icon="@stepStatus.Icon" Size="Size.Small" />@stepStatus.Text</span>
+                                                                @if (FormatDuration(step) is { } duration)
+                                                                {
+                                                                    <span class="workflow-detail">@duration</span>
+                                                                }
+                                                            </span>
+                                                            @if (step.Error is { } error)
+                                                            {
+                                                                <span class="workflow-error">@error</span>
+                                                            }
+                                                            @if (step.Result is { } result)
+                                                            {
+                                                                <span class="workflow-run-result">@DisplayFormatter.FormatActionResult(result)</span>
+                                                            }
+                                                        </div>
+                                                    </li>
+                                                }
+                                            </ol>
+                                        </div>
+                                    }
+                                </li>
+                            }
+                        </ul>
+                        <MudText Typo="Typo.caption" Class="mud-text-secondary">@string.Format(Strings.WorkflowRuns_Limit, WorkflowRunHistoryService.MaxRunsPerWorkflow)</MudText>
+                    }
+                </section>
+            </div>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton Variant="Variant.Text" OnClick="Close">@Strings.Common_Close</MudButton>
+    </DialogActions>
+</MudDialog>

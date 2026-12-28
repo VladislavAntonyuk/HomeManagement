@@ -136,6 +136,10 @@
     text-align: start;
 }
 
+.history-table tbody th span {
+    margin-inline-end: 0.5rem;
+}
+
 .history-table thead th {
     position: sticky;
     top: 0;
@@ -157,5 +161,16 @@
 @media (max-width: 599.98px) {
     .history-filters ::deep .history-periods {
         flex-basis: 100%;
+    }
+
+    /* All columns fit when the time goes below the day. */
+    .history-table th,
+    .history-table td {
+        padding-inline: 0.25rem;
+    }
+
+    .history-table tbody th span {
+        display: block;
+        margin-inline-end: 0;
     }
 }

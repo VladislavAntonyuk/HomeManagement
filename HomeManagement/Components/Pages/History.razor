@@ -1,5 +1,6 @@
 @page "/history"
 @using HomeManagement.Shared
+@using MudBlazor.Charts
 @inherits LiveComponentBase
 @attribute [Authorize]
 
@@ -46,6 +47,7 @@
                 <span><i style="background: @HighestColor"></i>@Strings.History_Highest</span>
                 <span><i style="background: @AverageColor"></i>@Strings.History_Average</span>
                 <span><i style="background: @LowestColor"></i>@Strings.History_Lowest</span>
+                <span>@PointNote()</span>
             </div>
             @foreach (var group in _groups)
             {
@@ -109,8 +111,15 @@
                                                 <tbody>
                                                     @foreach (var point in chart.Points.Reverse())
                                                     {
+                                                        var (day, time) = FormatPoint(point.StartUtc.LocalDateTime);
                                                         <tr @key="point.StartUtc">
-                                                            <th scope="row">@FormatPeriodStart(point.StartUtc)</th>
+                                                            <th scope="row">
+                                                                <span>@day</span>
+                                                                @if (time is not null)
+                                                                {
+                                                                    <span>@time</span>
+                                                                }
+                                                            </th>
                                                             <td>@chart.Format(point.Average)</td>
                                                             <td>@chart.Format(point.Min)</td>
                                                             <td>@chart.Format(point.Max)</td>
@@ -124,7 +133,18 @@
                                     {
                                         <div class="history-chart" role="img" aria-label="@name">
                                             <MudChart T="double" ChartType="ChartType.Timeseries" ChartSeries="chart.Series" ChartOptions="chart.Options"
-                                                      Width="100%" Height="220px" MatchBoundsToSize="true" />
+                                                      Width="100%" Height="220px" MatchBoundsToSize="true">
+                                                <TooltipTemplate Context="tooltip">
+                                                    @{
+                                                        var (point, color) = tooltip;
+                                                        var start = ParseTooltipTime(point.LabelXValue);
+                                                        var (day, time) = FormatPoint(start);
+                                                    }
+                                                    @* The chart already moves the tooltip to the point. *@
+                                                    <ChartTooltip Title="@($"{SeriesName(color)}: {point.LabelYValue}{(chart.Unit is null ? null : $" {chart.Unit}")}")" Subtitle="@(time is null ? day : $"{day}, {time}")"
+                                                                  X="0" Y="0" Color="@color" AnchorPositionX="GetTooltipAnchor(start)" />
+                                                </TooltipTemplate>
+                                            </MudChart>
                                         </div>
                                     }
                                 }

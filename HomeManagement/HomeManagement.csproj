@@ -57,6 +57,10 @@
 	  </Content>
 	  <None Update="install.sh" CopyToPublishDirectory="PreserveNewest" />
 	  <None Update="certificates.sh" CopyToPublishDirectory="PreserveNewest" />
+	  <None Update="backup.sh" CopyToPublishDirectory="PreserveNewest" />
+	  <None Update="backup-common.sh" CopyToPublishDirectory="PreserveNewest" />
+	  <None Update="backup-archive.py" CopyToPublishDirectory="PreserveNewest" />
+	  <None Update="restore.sh" CopyToPublishDirectory="PreserveNewest" />
 	</ItemGroup>
 
 </Project>
